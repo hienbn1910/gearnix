@@ -218,8 +218,8 @@ These are the reason the project exists. Breaking any of them is a critical bug.
 
 ## 9. Commands
 
-> Commands marked ✅ have been run for real (W1-01, W1-03). The others are planned: mark them when their task makes them work
-> (migration bundle: W5-03; frontend: W1-09; load tests: W4-07).
+> Commands marked ✅ have been run for real (W1-01, W1-03, W1-09). The others are planned: mark them when their task makes them work
+> (migration bundle: W5-03; load tests: W4-07).
 
 | Purpose | Command |
 |---|---|
@@ -236,10 +236,10 @@ These are the reason the project exists. Breaking any of them is a critical bug.
 | ✅ Apply migrations (local only) | `dotnet ef database update --project src/Api` |
 | ✅ Seed (local) | `dotnet run --project src/Api -- seed` (needs `Seed:StaffPassword`/`Seed:AdminPassword`/`Seed:CustomerPassword` in user-secrets; idempotent; seeds roles, demo accounts and the demo catalog) |
 | Build migration bundle (deploy) | `dotnet ef migrations bundle --project src/Api` |
-| Storefront dev | `cd src/web/storefront && npm install && npm run dev` |
-| Admin dev | `cd src/web/admin && npm install && npm run dev` |
-| Frontend checks | `npm run lint && npm run build` (in each app) |
-| Generate API types | `npm run gen:api` (in each app) |
+| ✅ Storefront dev | `cd src/web/storefront && npm install && npm run dev` (http://localhost:5173/; `/api` is proxied to the local API) |
+| ✅ Admin dev | `cd src/web/admin && npm install && npm run dev` (http://localhost:5174/admin/) |
+| ✅ Frontend checks | `npm run lint && npm run build` (in each app; build includes the type check); CI also runs `npm ci` and `npm audit --audit-level=high` |
+| ✅ Generate API types | `npm run gen:api` (in each app, while the API runs in Development); commit `src/api/schema.d.ts` |
 | Load test | `k6 run tests/load/<script>.js` (against the `LoadTest` environment, from another machine) |
 | Issues | `gh issue list`, `gh issue view <n>` |
 | Open PR (after the human pushed) | `gh pr create --body-file <file>` |
