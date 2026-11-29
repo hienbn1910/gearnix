@@ -4,11 +4,14 @@ import { ApiError } from '../api/client'
 /** Field name → the message to show under that input. */
 export type FieldErrors = Record<string, string>
 
-/** The first Zod message of each field. */
+/**
+ * The first Zod message of each field. Nested fields are joined with dots (e.g. "specs.2.key"),
+ * which is also the id of their input.
+ */
 export function zodFieldErrors(error: z.ZodError): FieldErrors {
   const errors: FieldErrors = {}
   for (const issue of error.issues) {
-    const field = String(issue.path[0] ?? '')
+    const field = issue.path.map(String).join('.')
     if (!(field in errors)) errors[field] = issue.message
   }
   return errors
