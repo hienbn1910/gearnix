@@ -15,7 +15,12 @@ export function AttributesEditor({ rows, onChange, errors }: Props) {
   return (
     <fieldset>
       <legend className="text-sm font-medium">Thuộc tính (ví dụ color: Đen)</legend>
-      {errors.attributes && <p className="mt-1 text-sm text-danger">{errors.attributes}</p>}
+      {/* id and tabIndex let focusFirstError move focus to a message about the whole list. */}
+      {errors.attributes && (
+        <p id="attributes" tabIndex={-1} className="mt-1 text-sm text-danger">
+          {errors.attributes}
+        </p>
+      )}
       <div className="mt-2 space-y-3">
         {rows.map((row, index) => {
           const keyId = `attributes.${index}.key`

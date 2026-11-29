@@ -43,10 +43,10 @@ const specRowSchema = z
   })
   .transform((row, ctx): [string, SpecValue] => {
     if (row.type === 'number') {
-      // Vietnamese uses a decimal comma: "13,3" is 13.3.
-      const text = row.value.trim().replace(',', '.')
-      const number = Number(text)
-      if (text === '' || !Number.isFinite(number)) {
+      // Plain decimal numbers only (not "1e5" or "0x10"); Vietnamese uses a decimal comma: "13,3" is 13.3.
+      const text = row.value.trim()
+      const number = Number(text.replace(',', '.'))
+      if (!/^-?\d+([.,]\d+)?$/.test(text) || !Number.isFinite(number)) {
         ctx.addIssue({ code: 'custom', path: ['value'], message: 'Nhập một số, ví dụ 16 hoặc 13,3.' })
         return z.NEVER
       }

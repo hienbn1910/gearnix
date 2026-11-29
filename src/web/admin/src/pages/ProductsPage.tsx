@@ -17,7 +17,7 @@ import {
   writeListFilters,
 } from '../lib/productListFilters'
 
-type ProductPage = components['schemas']['PagedResponseOfProductListItem']
+type ProductListResponse = components['schemas']['PagedResponseOfProductListItem']
 
 export function ProductsPage() {
   const [searchParams] = useSearchParams()
@@ -27,7 +27,7 @@ export function ProductsPage() {
 
   const products = useQuery({
     queryKey: ['admin', 'products', filters],
-    queryFn: ({ signal }) => apiFetch<ProductPage>(`/api/admin/products?${toAdminApiQuery(filters)}`, { signal }),
+    queryFn: ({ signal }) => apiFetch<ProductListResponse>(`/api/admin/products?${toAdminApiQuery(filters)}`, { signal }),
     placeholderData: keepPreviousData,
   })
 

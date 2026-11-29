@@ -64,7 +64,7 @@ export function ProductPage() {
         </h2>
         <div className="mt-2">
           <ProductForm
-            key={formVersion}
+            key={`${data.id}-${formVersion}`}
             product={data}
             onSaved={() => {
               setFormVersion((version) => version + 1)
@@ -74,7 +74,7 @@ export function ProductPage() {
         </div>
       </section>
 
-      <SkuSection product={data} onNotice={setNotice} />
+      <SkuSection key={data.id} product={data} onNotice={setNotice} />
     </div>
   )
 }

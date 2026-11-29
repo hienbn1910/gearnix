@@ -17,7 +17,12 @@ export function SpecsEditor({ rows, onChange, errors }: Props) {
   return (
     <fieldset>
       <legend className="text-sm font-medium">Thông số kỹ thuật</legend>
-      {errors.specs && <p className="mt-1 text-sm text-danger">{errors.specs}</p>}
+      {/* id and tabIndex let focusFirstError move focus to a message about the whole list. */}
+      {errors.specs && (
+        <p id="specs" tabIndex={-1} className="mt-1 text-sm text-danger">
+          {errors.specs}
+        </p>
+      )}
       {rows.length === 0 && <p className="mt-1 text-sm text-muted">Chưa có thông số nào.</p>}
 
       <div className="mt-2 space-y-3">

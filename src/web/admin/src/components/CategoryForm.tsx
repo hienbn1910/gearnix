@@ -107,10 +107,9 @@ export function CategoryForm({ category, topLevel, hasChildren, onDone, onCancel
           id="parentId"
           value={parentId}
           onChange={(e) => setParentId(e.target.value)}
-          disabled={hasChildren}
           aria-invalid={errors.parentId ? true : undefined}
           aria-describedby={errors.parentId ? 'parentId-error' : hasChildren ? 'parentId-hint' : undefined}
-          className={`mt-1 w-full rounded-md border bg-white px-3 py-2 disabled:text-muted ${errors.parentId ? 'border-danger' : 'border-border'}`}
+          className={`mt-1 w-full rounded-md border bg-white px-3 py-2 ${errors.parentId ? 'border-danger' : 'border-border'}`}
         >
           <option value="">Không có (danh mục cấp 1)</option>
           {parents.map((parent) => (
@@ -121,7 +120,7 @@ export function CategoryForm({ category, topLevel, hasChildren, onDone, onCancel
         </select>
         {hasChildren && (
           <p id="parentId-hint" className="mt-1 text-sm text-muted">
-            Danh mục này có danh mục con nên phải là danh mục cấp 1.
+            Danh mục này có danh mục con nên phải giữ là danh mục cấp 1 (server sẽ từ chối nếu chọn danh mục cha).
           </p>
         )}
         {errors.parentId && (

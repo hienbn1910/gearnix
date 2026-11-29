@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiFetch, type components } from '../api/client'
 
 export type Category = components['schemas']['CategoryResponse']
-type CategoryPage = components['schemas']['PagedResponseOfCategoryResponse']
+type CategoryListResponse = components['schemas']['PagedResponseOfCategoryResponse']
 
 export type CategoryNode = Category & { children: Category[] }
 
@@ -16,7 +16,7 @@ export function useAdminCategories() {
   return useQuery({
     queryKey: adminCategoriesKey,
     queryFn: ({ signal }) =>
-      apiFetch<CategoryPage>(`/api/admin/categories?page=1&pageSize=${categoryPageSize}`, { signal }),
+      apiFetch<CategoryListResponse>(`/api/admin/categories?page=1&pageSize=${categoryPageSize}`, { signal }),
   })
 }
 

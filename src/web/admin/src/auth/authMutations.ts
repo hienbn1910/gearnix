@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiFetch, type components } from '../api/client'
 import { type CurrentUser, currentUserKey } from './useCurrentUser'
 
@@ -13,23 +13,28 @@ export function useSignIn() {
   })
 }
 
+/** Ends the session on the server. A 401 means it had already ended, which is the same outcome. */
+export async function signOutRequest(): Promise<void> {
+  try {
+    await apiFetch<void>('/api/auth/logout', { method: 'POST' })
+  } catch (error) {
+    if (!(error instanceof ApiError && error.status === 401)) throw error
+  }
+}
+
 /**
- * Signs out. A 401 means the session had already ended, which is the same outcome.
- * Cached admin data is dropped, so nothing from this session is shown to the next user.
+ * Forgets the session in the browser: the user becomes "signed out" and cached admin data is dropped,
+ * so nothing from this session is shown to whoever signs in next. Used by sign-out and by any 401.
  */
+export function clearSession(queryClient: QueryClient) {
+  queryClient.removeQueries({ queryKey: ['admin'] })
+  queryClient.setQueryData(currentUserKey, null)
+}
+
 export function useSignOut() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async () => {
-      try {
-        await apiFetch<void>('/api/auth/logout', { method: 'POST' })
-      } catch (error) {
-        if (!(error instanceof ApiError && error.status === 401)) throw error
-      }
-    },
-    onSuccess: () => {
-      queryClient.removeQueries({ queryKey: ['admin'] })
-      queryClient.setQueryData(currentUserKey, null)
-    },
+    mutationFn: signOutRequest,
+    onSuccess: () => clearSession(queryClient),
   })
 }
