@@ -916,7 +916,7 @@ Every task follows the full process in `Rule.md` §1.
 - Each issue belongs to its week's GitHub milestone (`Week 1` … `Week 5`, `Bonus`).
 - A task is done when its pull request (`Closes #14`) is merged. Then tick it here and in `Workflow.vi.md`.
 
-**Current phase:** Week 1 — in progress
+**Current phase:** Week 2 — next
 
 ### Week 1 — Foundation and Catalog
 
@@ -939,7 +939,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] **W1-07** (#22) Public catalog: category tree, product list (filters, sorts, pagination) and product detail;
   visible products only. Text search `q` and the `relevance` sort come in W4-05, caching in W4-06.
 - [x] **W1-08** (#25) Seed data with Bogus (§13.4): categories, products, SKUs and demo customers. **No stock yet** (added in W2-03).
-- [ ] **W1-09** (#27; sub-issues #28, #29, #30) Frontend setup: both Vite apps, routing, Tailwind, TanStack Query, API type generation,
+- [x] **W1-09** (#27; sub-issues #28, #29, #30) Frontend setup: both Vite apps, routing, Tailwind, TanStack Query, API type generation,
   login page, storefront product list and detail, admin product management; add frontend lint, build and
   `npm audit` jobs to CI.
   *Done when:* CI checks both frontend apps.
