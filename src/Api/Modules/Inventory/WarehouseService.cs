@@ -1,7 +1,10 @@
 using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Time;
+using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Inventory.Dtos;
 using Gearnix.Api.Modules.Inventory.Entities;
+
+using Microsoft.EntityFrameworkCore;
 
 namespace Gearnix.Api.Modules.Inventory;
 
@@ -26,7 +29,20 @@ public sealed class WarehouseService(WarehouseRepository warehouses, TimeProvide
             UpdatedAt = now,
         };
         warehouses.Add(warehouse);
-        await warehouses.SaveChangesAsync(cancellationToken);
+
+        // No "does this code exist?" query first: two requests could both pass it. The unique index decides, and
+        // SaveChanges runs in its own transaction, which PostgreSQL has already rolled back when the insert fails.
+        try
+        {
+            await warehouses.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception)
+            when (DatabaseFailures.IsUniqueViolation(exception, WarehouseConfiguration.CodeUniqueIndex))
+        {
+            warehouses.ClearTracked();
+            return InventoryErrors.WarehouseCodeTaken;
+        }
+
         return WarehouseRepository.ToResponse(warehouse);
     }
 }

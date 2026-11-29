@@ -26,6 +26,7 @@ public sealed class AdminWarehousesController(WarehouseService warehouseService)
 
     [HttpPost]
     [ProducesResponseType<WarehouseResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Create(CreateWarehouseRequest request, CancellationToken cancellationToken)
     {
         var result = await warehouseService.CreateAsync(request, cancellationToken);

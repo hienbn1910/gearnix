@@ -19,6 +19,9 @@ public sealed class WarehouseRepository(AppDbContext dbContext)
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => dbContext.SaveChangesAsync(cancellationToken);
 
+    /// <summary>Forgets a failed insert, so nothing else in this request tries to save it again.</summary>
+    public void ClearTracked() => dbContext.ChangeTracker.Clear();
+
     public static WarehouseResponse ToResponse(Warehouse w) =>
         new(w.Id, w.Code, w.Name, w.City, w.IsActive, w.CreatedAt, w.UpdatedAt);
 }

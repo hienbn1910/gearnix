@@ -6,4 +6,7 @@ namespace Gearnix.Api.Modules.Inventory;
 public static class InventoryErrors
 {
     public static readonly Error NotFound = new(ErrorCodes.NotFound, ErrorKind.NotFound);
+
+    public static readonly Error WarehouseCodeTaken =
+        new("warehouse_code_taken", ErrorKind.Conflict, "Another warehouse already uses this warehouse code.");
 }

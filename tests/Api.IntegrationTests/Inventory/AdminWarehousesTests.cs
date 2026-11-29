@@ -71,4 +71,18 @@ public sealed class AdminWarehousesTests(PostgresFixture postgres)
         Assert.True(errors.TryGetProperty("name", out _), problem.RawBody);
         Assert.True(errors.TryGetProperty("city", out _), problem.RawBody);
     }
+
+    [Fact]
+    public async Task Create_CodeAlreadyUsedInAnotherCase_Returns409WarehouseCodeTaken()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var existing = await CreateWarehouseAsync(admin);
+
+        var problem = await ProblemResponse.ReadAsync(await admin.PostAsJsonAsync("/api/admin/warehouses",
+            new { code = $" {existing.Code.ToLowerInvariant()} ", name = "Kho khác", city = "Huế" }, Token));
+
+        Assert.Equal(HttpStatusCode.Conflict, problem.Status);
+        Assert.Equal("warehouse_code_taken", problem.Code);
+    }
 }
