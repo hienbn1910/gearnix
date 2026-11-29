@@ -980,7 +980,9 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 ### Tuần 5 — Hoàn thiện và ra mắt
 
-- [ ] **W5-01** Hoàn thiện giao diện: trạng thái đang tải, rỗng và lỗi; thông báo cho `409` và `429`.
+- [ ] **W5-01** Hoàn thiện giao diện: trạng thái đang tải, rỗng và lỗi; thông báo cho `409` và `429`; làm đẹp nhẹ cả hai app
+  (bố cục, khoảng cách, màu nhấn qua theme token, ô ảnh giữ chỗ có màu theo danh mục, banner chữ ở trang chủ storefront).
+  Không thêm ảnh sản phẩm, không thiết kế lại.
 - [ ] **W5-02** Rà soát khả năng quan sát (§11.4): log có cấu trúc, che dữ liệu, trace id, sự kiện nghiệp vụ, giám sát uptime.
   OpenTelemetry chỉ làm nếu còn thời gian.
 - [ ] **W5-03** Dockerfile và file compose cho production, Caddy (HTTPS, security headers), forwarded headers,
@@ -1087,6 +1089,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-27 | Catalog: `MinPrice` cho phép `null`, thêm `CreatedAt`/`UpdatedAt` cho các bảng catalog (§6.1); index cho categories và products `(CreatedAt, Id)` (§6.6); mã lỗi `sku_code_taken`, `slug_conflict`, `category_not_found`, `invalid_category_parent` (§9) (#17) | Chủ dự án |
 | 2026-11-27 | Catalog công khai: `GET /categories` trả cả cây danh mục, không phân trang; giá trị `sort` của sản phẩm là `newest`, `priceAsc`, `priceDesc` (§9); W1-07 để `q`/`relevance` cho W4-05 và cache cho W4-06 (§14); index `lower(Brand)` cho products (§6.6); `page` tối đa 10.000 (§9) (#22) | Chủ dự án |
 | 2026-11-29 | Dựng frontend (W1-09): hai app và API chung một origin, admin app ở `/admin/` (ADR 0009, thêm vào §17); commit file kiểu API sinh tự động; hai app độc lập, không có package dùng chung; không cài skill thiết kế Hallmark, thay bằng checklist thiết kế ngắn tự viết; chia W1-09 thành các issue con #28–#30 (#27); ghim TypeScript 5.9 vì openapi-typescript chưa hỗ trợ TypeScript 7, React Router v8 ở chế độ declarative, và oxlint (linter của template Vite) thay cho ESLint (#28) | Chủ dự án |
+| 2026-11-29 | W5-01 có thêm phần làm đẹp nhẹ cho cả hai app (bố cục, khoảng cách, màu nhấn, ô ảnh giữ chỗ, banner trang chủ); giao diện giữ đơn giản đến lúc đó, ảnh sản phẩm vẫn nằm ngoài phạm vi (#30) | Chủ dự án |
 
 ---
 
