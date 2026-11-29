@@ -21,10 +21,6 @@ type Props = {
 export function CategoryMenu({ filters }: Props) {
   const categories = useCategoryTree()
 
-  const linkTo = (categoryId: string | undefined) => ({ search: writeFilters({ ...filters, categoryId, page: 1 }) })
-  const linkClass = (selected: boolean) =>
-    selected ? 'font-semibold text-primary' : 'text-ink hover:text-primary-hover hover:underline'
-
   return (
     <nav aria-label="Danh mục">
       <h2 className="font-semibold">Danh mục</h2>
@@ -44,37 +40,23 @@ export function CategoryMenu({ filters }: Props) {
         </p>
       )}
 
-      {categories.isSuccess && (
+      {categories.isSuccess && categories.data.items.length === 0 && (
+        <p className="mt-2 text-muted">Chưa có danh mục nào.</p>
+      )}
+
+      {categories.isSuccess && categories.data.items.length > 0 && (
         <ul className="mt-2 space-y-1">
           <li>
-            <Link
-              to={linkTo(undefined)}
-              className={linkClass(filters.categoryId === undefined)}
-              aria-current={filters.categoryId === undefined ? 'page' : undefined}
-            >
-              Tất cả sản phẩm
-            </Link>
+            <CategoryLink filters={filters} categoryId={undefined} name="Tất cả sản phẩm" />
           </li>
           {categories.data.items.map((category) => (
             <li key={category.id}>
-              <Link
-                to={linkTo(category.id)}
-                className={linkClass(filters.categoryId === category.id)}
-                aria-current={filters.categoryId === category.id ? 'page' : undefined}
-              >
-                {category.name}
-              </Link>
+              <CategoryLink filters={filters} categoryId={category.id} name={category.name} />
               {category.children.length > 0 && (
                 <ul className="mt-1 space-y-1 pl-4">
                   {category.children.map((child) => (
                     <li key={child.id}>
-                      <Link
-                        to={linkTo(child.id)}
-                        className={linkClass(filters.categoryId === child.id)}
-                        aria-current={filters.categoryId === child.id ? 'page' : undefined}
-                      >
-                        {child.name}
-                      </Link>
+                      <CategoryLink filters={filters} categoryId={child.id} name={child.name} />
                     </li>
                   ))}
                 </ul>
@@ -84,5 +66,25 @@ export function CategoryMenu({ filters }: Props) {
         </ul>
       )}
     </nav>
+  )
+}
+
+type CategoryLinkProps = {
+  filters: ProductFilters
+  /** `undefined` is "all products". */
+  categoryId: string | undefined
+  name: string
+}
+
+function CategoryLink({ filters, categoryId, name }: CategoryLinkProps) {
+  const selected = filters.categoryId === categoryId
+  return (
+    <Link
+      to={{ search: writeFilters({ ...filters, categoryId, page: 1 }) }}
+      aria-current={selected ? 'page' : undefined}
+      className={selected ? 'font-semibold text-primary' : 'text-ink hover:text-primary-hover hover:underline'}
+    >
+      {name}
+    </Link>
   )
 }

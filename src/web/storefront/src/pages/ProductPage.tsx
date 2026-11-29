@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import { ApiError, apiFetch, type components } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { formatVnd } from '../lib/money'
-import { writeFilters } from '../lib/productFilters'
+import { defaultSort, writeFilters } from '../lib/productFilters'
 import { NotFoundPage } from './NotFoundPage'
 
 type Product = components['schemas']['StorefrontProduct']
@@ -52,7 +52,7 @@ function ProductDetails({ product }: { product: Product }) {
         </Link>
         {' / '}
         <Link
-          to={{ pathname: '/', search: writeFilters({ categoryId: product.category.id, sort: 'newest', page: 1 }) }}
+          to={{ pathname: '/', search: writeFilters({ categoryId: product.category.id, sort: defaultSort, page: 1 }) }}
           className="hover:text-primary-hover hover:underline"
         >
           {product.category.name}

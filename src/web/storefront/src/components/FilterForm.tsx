@@ -1,21 +1,15 @@
 import { type FormEvent, useState } from 'react'
 import { z } from 'zod'
-import { type FieldErrors, zodFieldErrors } from '../lib/forms'
-import { brandMaxLength, maxPrice } from '../lib/productFilters'
+import { type FieldErrors, focusFirstError, zodFieldErrors } from '../lib/forms'
+import { type FilterValues, brandMaxLength, maxPriceLimit } from '../lib/productFilters'
 import { FormField } from './FormField'
-
-export type FilterValues = {
-  brand?: string
-  minPrice?: number
-  maxPrice?: number
-}
 
 // Shoppers often type "12.000.000", so dots and spaces between digits are ignored.
 const priceInput = z
   .string()
   .transform((value) => value.replace(/[.\s]/g, ''))
-  .refine((value) => value === '' || (/^\d+$/.test(value) && Number(value) <= maxPrice), {
-    message: 'Nhập số tiền từ 0 đến 1.000.000.000.',
+  .refine((value) => value === '' || (/^\d+$/.test(value) && Number(value) <= maxPriceLimit), {
+    message: `Nhập số tiền từ 0 đến ${maxPriceLimit.toLocaleString('vi-VN')}.`,
   })
   .transform((value) => (value === '' ? undefined : Number(value)))
 
@@ -43,14 +37,16 @@ type Props = {
 export function FilterForm({ initial, onApply }: Props) {
   const [brand, setBrand] = useState(initial.brand ?? '')
   const [minPrice, setMinPrice] = useState(initial.minPrice?.toString() ?? '')
-  const [maxPriceText, setMaxPriceText] = useState(initial.maxPrice?.toString() ?? '')
+  const [maxPrice, setMaxPrice] = useState(initial.maxPrice?.toString() ?? '')
   const [errors, setErrors] = useState<FieldErrors>({})
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const result = filterSchema.safeParse({ brand, minPrice, maxPrice: maxPriceText })
+    const result = filterSchema.safeParse({ brand, minPrice, maxPrice })
     if (!result.success) {
-      setErrors(zodFieldErrors(result.error))
+      const errors = zodFieldErrors(result.error)
+      setErrors(errors)
+      focusFirstError(errors)
       return
     }
     setErrors({})
@@ -74,8 +70,8 @@ export function FilterForm({ initial, onApply }: Props) {
         id="maxPrice"
         label="Giá đến (₫)"
         inputMode="numeric"
-        value={maxPriceText}
-        onChange={(e) => setMaxPriceText(e.target.value)}
+        value={maxPrice}
+        onChange={(e) => setMaxPrice(e.target.value)}
         error={errors.maxPrice}
       />
       <div className="flex gap-2 sm:mt-6">

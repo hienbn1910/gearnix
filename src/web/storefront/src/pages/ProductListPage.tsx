@@ -3,10 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { apiFetch, type components } from '../api/client'
 import { CategoryMenu } from '../components/CategoryMenu'
 import { ErrorMessage } from '../components/ErrorMessage'
-import { type FilterValues, FilterForm } from '../components/FilterForm'
+import { FilterForm } from '../components/FilterForm'
 import { Pagination } from '../components/Pagination'
 import { ProductCard } from '../components/ProductCard'
-import { type ProductSort, pageSize, readFilters, sortOptions, toApiQuery, writeFilters } from '../lib/productFilters'
+import { type FilterValues, type ProductSort, pageSize, readFilters, sortOptions, toApiQuery, writeFilters } from '../lib/productFilters'
 
 type ProductPage = components['schemas']['PagedResponseOfStorefrontProductListItem']
 
@@ -80,11 +80,24 @@ export function ProductListPage() {
           </div>
         )}
 
-        {products.isSuccess && products.data.items.length === 0 && (
+        {products.isSuccess && products.data.items.length === 0 && Number(products.data.totalCount) === 0 && (
           <div className="mt-4 text-muted">
             <p>Không có sản phẩm phù hợp.</p>
             <Link to="/" className="mt-2 inline-block text-primary underline hover:text-primary-hover">
               Xem tất cả sản phẩm
+            </Link>
+          </div>
+        )}
+
+        {/* A page past the last one, e.g. from an old link after products were withdrawn. */}
+        {products.isSuccess && products.data.items.length === 0 && Number(products.data.totalCount) > 0 && (
+          <div className="mt-4 text-muted">
+            <p>Trang này không có sản phẩm.</p>
+            <Link
+              to={{ search: writeFilters({ ...filters, page: 1 }) }}
+              className="mt-2 inline-block text-primary underline hover:text-primary-hover"
+            >
+              Về trang đầu
             </Link>
           </div>
         )}

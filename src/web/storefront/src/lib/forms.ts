@@ -14,6 +14,12 @@ export function zodFieldErrors(error: z.ZodError): FieldErrors {
   return errors
 }
 
+/** Moves focus to the first field with an error, so keyboard and screen-reader users land on it. */
+export function focusFirstError(errors: FieldErrors) {
+  const first = Object.keys(errors)[0]
+  if (first !== undefined) document.getElementById(first)?.focus()
+}
+
 /**
  * Field errors from a 400 response. The API's English text is never shown (Workflow.md §9),
  * so each field the API rejected gets a Vietnamese message.

@@ -1,11 +1,11 @@
 import { type FormEvent, useState } from 'react'
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { z } from 'zod'
 import { ApiError } from '../api/client'
 import { useSignIn } from '../auth/authMutations'
 import { useCurrentUser } from '../auth/useCurrentUser'
 import { FormField } from '../components/FormField'
-import { type FieldErrors, apiFieldErrors, zodFieldErrors } from '../lib/forms'
+import { type FieldErrors, apiFieldErrors, focusFirstError, zodFieldErrors } from '../lib/forms'
 import { errorMessage } from '../lib/messages'
 import { safeReturnTo } from '../lib/returnTo'
 
@@ -17,7 +17,6 @@ const loginSchema = z.object({
 export function LoginPage() {
   const [searchParams] = useSearchParams()
   const returnTo = safeReturnTo(searchParams.get('returnTo'))
-  const navigate = useNavigate()
   const currentUser = useCurrentUser()
   const signIn = useSignIn()
 
@@ -26,22 +25,28 @@ export function LoginPage() {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string>()
 
+  // Also how a successful sign-in leaves this page: the mutation stores the user, and this re-render redirects.
   if (currentUser.data) return <Navigate to={returnTo} replace />
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const result = loginSchema.safeParse({ email, password })
     if (!result.success) {
-      setErrors(zodFieldErrors(result.error))
+      const fieldErrors = zodFieldErrors(result.error)
+      setErrors(fieldErrors)
+      focusFirstError(fieldErrors)
       return
     }
     setErrors({})
     setFormError(undefined)
     signIn.mutate(result.data, {
-      onSuccess: () => void navigate(returnTo, { replace: true }),
       onError: (error) => {
         // invalid_credentials covers unknown email, wrong password and a locked account alike.
-        if (error instanceof ApiError && error.code === 'validation_failed') setErrors(apiFieldErrors(error))
+        if (error instanceof ApiError && error.code === 'validation_failed') {
+          const fieldErrors = apiFieldErrors(error)
+          setErrors(fieldErrors)
+          focusFirstError(fieldErrors)
+        }
         setFormError(errorMessage(error))
       },
     })

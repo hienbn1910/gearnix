@@ -41,7 +41,8 @@ export function SiteHeader() {
             )}
           </div>
         ) : (
-          currentUser.isSuccess && (
+          // Shown also when /api/auth/me failed: signing in is still the way forward.
+          !currentUser.isPending && (
             <div className="flex gap-4">
               <Link to={authLink('/login')} className={linkClass}>
                 Đăng nhập

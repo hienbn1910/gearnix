@@ -22,7 +22,7 @@ export const defaultSort: ProductSort = 'newest'
 export const pageSize = 20
 
 // The API's limits (Workflow.md §9): whole VND up to 1 billion, brand up to 100 characters, page up to 10,000.
-export const maxPrice = 1_000_000_000
+export const maxPriceLimit = 1_000_000_000
 export const brandMaxLength = 100
 const maxPage = 10_000
 
@@ -44,20 +44,23 @@ export function readFilters(params: URLSearchParams): ProductFilters {
   const categoryId = params.get('categoryId') ?? ''
   const brand = (params.get('brand') ?? '').trim()
   const sort = params.get('sort')
-  const minPrice = readWholeNumber(params.get('minPrice'), maxPrice)
-  let maxPriceValue = readWholeNumber(params.get('maxPrice'), maxPrice)
-  if (minPrice !== undefined && maxPriceValue !== undefined && maxPriceValue < minPrice) maxPriceValue = undefined
+  const minPrice = readWholeNumber(params.get('minPrice'), maxPriceLimit)
+  let maxPrice = readWholeNumber(params.get('maxPrice'), maxPriceLimit)
+  if (minPrice !== undefined && maxPrice !== undefined && maxPrice < minPrice) maxPrice = undefined
 
   const page = readWholeNumber(params.get('page'), maxPage)
   return {
     categoryId: uuidPattern.test(categoryId) ? categoryId : undefined,
     brand: brand !== '' && brand.length <= brandMaxLength ? brand : undefined,
     minPrice,
-    maxPrice: maxPriceValue,
+    maxPrice,
     sort: isSort(sort) ? sort : defaultSort,
     page: page !== undefined && page >= 1 ? page : 1,
   }
 }
+
+/** The brand and price part of the filters, edited together in the filter form. */
+export type FilterValues = Pick<ProductFilters, 'brand' | 'minPrice' | 'maxPrice'>
 
 /** The query string for these filters, without default values, so links stay short. */
 export function writeFilters(filters: ProductFilters): string {
