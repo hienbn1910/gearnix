@@ -1,0 +1,36 @@
+using System.Net;
+using System.Net.Http.Json;
+
+namespace Gearnix.Api.IntegrationTests.Inventory;
+
+/// <summary>Shortcuts for building inventory data through the admin API, the way an Admin would.</summary>
+internal static class InventoryApi
+{
+    private const string CodeCharacters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+
+    public static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    /// <summary>
+    /// A 10-character warehouse code no other test uses, because all tests share one database. It starts with "T", so
+    /// it never equals a seeded code such as HN01.
+    /// </summary>
+    public static string UniqueWarehouseCode() =>
+        "T" + string.Concat(Enumerable.Range(0, 9).Select(_ => CodeCharacters[Random.Shared.Next(CodeCharacters.Length)]));
+
+    public static async Task<WarehouseBody> CreateWarehouseAsync(
+        HttpClient admin, string? code = null, string name = "Kho thử", string city = "Hà Nội", bool isActive = true)
+    {
+        var response = await admin.PostAsJsonAsync("/api/admin/warehouses",
+            new { code = code ?? UniqueWarehouseCode(), name, city, isActive }, Token);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<WarehouseBody>(Token)
+            ?? throw new InvalidOperationException("Empty warehouse body.");
+    }
+
+    public static async Task<WarehouseBody> GetWarehouseAsync(HttpClient client, Guid id) =>
+        await client.GetFromJsonAsync<WarehouseBody>($"/api/admin/warehouses/{id}", Token)
+        ?? throw new InvalidOperationException("Empty warehouse body.");
+}
+
+internal sealed record WarehouseBody(
+    Guid Id, string Code, string Name, string City, bool IsActive, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);

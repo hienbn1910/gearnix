@@ -10,6 +10,7 @@ using Gearnix.Api.Data;
 using Gearnix.Api.Data.Seeding;
 using Gearnix.Api.Modules.Catalog;
 using Gearnix.Api.Modules.Identity;
+using Gearnix.Api.Modules.Inventory;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +59,7 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
 builder.Services.AddIdentityModule();
 builder.Services.AddGearnixAuthorization();
 builder.Services.AddCatalogModule();
+builder.Services.AddInventoryModule();
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
