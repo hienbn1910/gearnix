@@ -916,7 +916,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Mỗi issue thuộc milestone GitHub của tuần tương ứng (`Week 1` … `Week 5`, `Bonus`).
 - Task xong khi pull request (`Closes #14`) được merge. Lúc đó đánh dấu ở đây và trong `Workflow.md`.
 
-**Giai đoạn hiện tại:** Tuần 1 — đang thực hiện
+**Giai đoạn hiện tại:** Tuần 2 — sắp bắt đầu
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -939,7 +939,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] **W1-07** (#22) Catalog công khai: cây danh mục, danh sách sản phẩm (lọc, sắp xếp, phân trang) và chi tiết sản phẩm;
   chỉ sản phẩm hiển thị được. Tìm kiếm `q` và kiểu sắp xếp `relevance` làm ở W4-05, cache ở W4-06.
 - [x] **W1-08** (#25) Dữ liệu mẫu bằng Bogus (§13.4): danh mục, sản phẩm, SKU và khách demo. **Chưa có tồn kho** (thêm ở W2-03).
-- [ ] **W1-09** (#27; issue con #28, #29, #30) Dựng frontend: hai app Vite, routing, Tailwind, TanStack Query, sinh kiểu API,
+- [x] **W1-09** (#27; issue con #28, #29, #30) Dựng frontend: hai app Vite, routing, Tailwind, TanStack Query, sinh kiểu API,
   trang đăng nhập, danh sách và chi tiết sản phẩm (storefront), quản lý sản phẩm (admin); thêm job lint, build và
   `npm audit` cho frontend vào CI.
   *Xong khi:* CI kiểm tra cả hai app frontend.
