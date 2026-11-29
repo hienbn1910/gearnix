@@ -917,7 +917,7 @@ Every task follows the full process in `Rule.md` §1.
 - Each issue belongs to its week's GitHub milestone (`Week 1` … `Week 5`, `Bonus`).
 - A task is done when its pull request (`Closes #14`) is merged. Then tick it here and in `Workflow.vi.md`.
 
-**Current phase:** Week 2 — next
+**Current phase:** Week 2 — in progress (next: W2-02)
 
 ### Week 1 — Foundation and Catalog
 
@@ -947,7 +947,7 @@ Every task follows the full process in `Rule.md` §1.
 
 ### Week 2 — Inventory
 
-- [ ] **W2-01** (#35) Warehouses (admin).
+- [x] **W2-01** (#35) Warehouses (admin).
 - [ ] **W2-02** `stock_items` table with CHECK constraints and the unique index.
 - [ ] ⭐ **W2-03** Goods receipt with stock movements in the same transaction; extend the seed to create initial stock
   through this service.
