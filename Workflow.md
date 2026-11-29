@@ -939,7 +939,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] **W1-07** (#22) Public catalog: category tree, product list (filters, sorts, pagination) and product detail;
   visible products only. Text search `q` and the `relevance` sort come in W4-05, caching in W4-06.
 - [x] **W1-08** (#25) Seed data with Bogus (§13.4): categories, products, SKUs and demo customers. **No stock yet** (added in W2-03).
-- [ ] **W1-09** Frontend setup: both Vite apps, routing, Tailwind, TanStack Query, API type generation,
+- [ ] **W1-09** (#27; sub-issues #28, #29, #30) Frontend setup: both Vite apps, routing, Tailwind, TanStack Query, API type generation,
   login page, storefront product list and detail, admin product management; add frontend lint, build and
   `npm audit` jobs to CI.
   *Done when:* CI checks both frontend apps.
@@ -1052,6 +1052,7 @@ ADRs to write (no later than when the related task is done):
 6. `0006-csrf-protection-for-cookie-auth.md`
 7. `0007-single-instance-deployment-and-backups.md`
 8. `0008-github-issues-and-agent-skills-workflow.md`
+9. `0009-one-origin-for-frontends-and-api.md` — the storefront, the admin app (`/admin/`) and the API (`/api/`) on one origin; no CORS
 
 ---
 
@@ -1084,6 +1085,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-26 | Identity: error codes `email_taken`, `invalid_credentials`, `csrf_header_missing` (§9); secure-by-default authorization on controllers instead of a fallback policy, so unknown routes stay `404`; Data Protection loads its keys from the database at startup (§11.3) (#14) | Project owner |
 | 2026-11-27 | Catalog: `MinPrice` nullable, `CreatedAt`/`UpdatedAt` on catalog tables (§6.1); category indexes and products `(CreatedAt, Id)` (§6.6); error codes `sku_code_taken`, `slug_conflict`, `category_not_found`, `invalid_category_parent` (§9) (#17) | Project owner |
 | 2026-11-27 | Public catalog: `GET /categories` returns the whole category tree, not paginated; product `sort` values `newest`, `priceAsc`, `priceDesc` (§9); W1-07 leaves `q`/`relevance` to W4-05 and caching to W4-06 (§14); products index `lower(Brand)` (§6.6); `page` at most 10,000 (§9) (#22) | Project owner |
+| 2026-11-29 | Frontend setup (W1-09): both apps and the API on one origin, with the admin app at `/admin/` (ADR 0009, added to §17); generated API types committed; two self-contained apps with no shared package; no Hallmark design skill, a short own design checklist instead; W1-09 split into sub-issues #28–#30 (#27) | Project owner |
 
 ---
 
