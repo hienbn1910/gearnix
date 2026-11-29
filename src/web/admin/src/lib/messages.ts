@@ -12,6 +12,13 @@ const messages: Record<string, string> = {
   forbidden: 'Bạn không có quyền thực hiện thao tác này.',
   not_found: 'Không tìm thấy nội dung bạn cần.',
   conflict: 'Dữ liệu vừa bị thay đổi. Vui lòng tải lại trang.',
+  csrf_header_missing: 'Yêu cầu bị từ chối. Vui lòng tải lại trang rồi thử lại.',
+  invalid_credentials: 'Email hoặc mật khẩu không đúng.',
+  invalid_category_parent:
+    'Danh mục chỉ có tối đa 2 cấp: danh mục cha phải là một danh mục cấp 1 khác, và danh mục đang có danh mục con thì không thể có danh mục cha.',
+  category_not_found: 'Danh mục không tồn tại. Vui lòng tải lại trang.',
+  sku_code_taken: 'Mã SKU này đã được dùng cho một SKU khác.',
+  slug_conflict: 'Một mục cùng tên vừa được tạo cùng lúc. Vui lòng thử lại.',
 }
 
 const fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.'
