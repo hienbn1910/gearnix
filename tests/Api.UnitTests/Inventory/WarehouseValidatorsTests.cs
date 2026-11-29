@@ -1,3 +1,4 @@
+using Gearnix.Api.Modules.Identity.Entities;
 using Gearnix.Api.Modules.Inventory.Dtos;
 using Gearnix.Api.Modules.Inventory.Seeding;
 using Gearnix.Api.Modules.Inventory.Validators;
@@ -24,6 +25,7 @@ public sealed class WarehouseValidatorsTests
     [InlineData("HN-01", false)]
     [InlineData("HN 01", false)]
     [InlineData("HÀ01", false)]
+    [InlineData("hnı1", false)] // dotless i upper-cases to an ASCII "I" but is not A-Z
     [InlineData("", false)]
     public void Create_CodeFormat_ValidOnly2To10LettersOrDigits(string code, bool expectedValid)
     {
@@ -92,5 +94,12 @@ public sealed class WarehouseValidatorsTests
     {
         // The seeder calls the service directly, skipping the HTTP validation filter.
         Assert.All(WarehouseSeeder.Warehouses, warehouse => Assert.True(_create.Validate(warehouse).IsValid));
+    }
+
+    [Fact]
+    public void CityMaxLength_EqualsTheLimitOnAUsersCity()
+    {
+        // Checkout compares a warehouse's city with the shipping city (Workflow.md §7.4); the limits must not drift.
+        Assert.Equal(AppUser.CityMaxLength, WarehouseTextRules.CityMaxLength);
     }
 }

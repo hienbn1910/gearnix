@@ -1,7 +1,6 @@
 using FluentValidation;
 
 using Gearnix.Api.Modules.Inventory.Dtos;
-using Gearnix.Api.Modules.Inventory.Entities;
 
 namespace Gearnix.Api.Modules.Inventory.Validators;
 
@@ -14,11 +13,12 @@ public sealed class CreateWarehouseRequestValidator : AbstractValidator<CreateWa
     {
         RuleLevelCascadeMode = CascadeMode.Stop;
 
-        // Upper case letters and digits only, e.g. HN01. Checked after normalizing, the same way the service stores it.
-        RuleFor(request => request.Code == null ? null : Warehouse.NormalizeCode(request.Code))
+        // ASCII letters and digits only, e.g. HN01; the service then stores it upper case. Checked before upper-casing,
+        // because some non-ASCII letters upper-case to ASCII ones (Turkish "ı" becomes "I").
+        RuleFor(request => WarehouseTextRules.Trim(request.Code))
             .NotEmpty()
             .Length(CodeMinLength, CodeMaxLength)
-            .Matches("^[A-Z0-9]+$")
+            .Matches("^[A-Za-z0-9]+$")
             .WithMessage("Warehouse code may contain only letters A-Z and digits.")
             .OverridePropertyName(nameof(CreateWarehouseRequest.Code));
 

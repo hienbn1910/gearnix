@@ -158,7 +158,7 @@ public sealed class AdminWarehousesTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task List_Warehouses_PagedAndSortedByCode()
+    public async Task List_ThreeWarehouses_PagedAndSortedByCode()
     {
         // A database of its own: other tests keep adding warehouses to the shared one, which would shift the pages.
         await using var factory = new GearnixApiFactory(await postgres.CreateFreshDatabaseAsync(Token));
@@ -243,16 +243,20 @@ public sealed class AdminWarehousesTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Create_WithoutCsrfHeader_Returns403CsrfHeaderMissing()
+    public async Task Writes_WithoutCsrfHeader_Return403CsrfHeaderMissing()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var created = await CreateWarehouseAsync(admin);
         admin.DefaultRequestHeaders.Remove(CsrfHeaderMiddleware.HeaderName);
 
-        var problem = await ProblemResponse.ReadAsync(await admin.PostAsJsonAsync("/api/admin/warehouses",
+        var create = await ProblemResponse.ReadAsync(await admin.PostAsJsonAsync("/api/admin/warehouses",
             new { code = UniqueWarehouseCode(), name = "Kho", city = "Huế" }, Token));
+        var update = await ProblemResponse.ReadAsync(await admin.PutAsJsonAsync($"/api/admin/warehouses/{created.Id}",
+            new { name = "Kho", city = "Huế", isActive = false }, Token));
 
-        Assert.Equal(HttpStatusCode.Forbidden, problem.Status);
-        Assert.Equal("csrf_header_missing", problem.Code);
+        Assert.Equal((HttpStatusCode.Forbidden, "csrf_header_missing"), (create.Status, create.Code));
+        Assert.Equal((HttpStatusCode.Forbidden, "csrf_header_missing"), (update.Status, update.Code));
+        Assert.Equal(created, await GetWarehouseAsync(admin, created.Id));
     }
 }
