@@ -1,17 +1,24 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { apiFetch, type components } from '../api/client'
 import { CategoryMenu } from '../components/CategoryMenu'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { type FilterValues, FilterForm } from '../components/FilterForm'
 import { Pagination } from '../components/Pagination'
 import { ProductCard } from '../components/ProductCard'
-import { pageSize, readFilters, toApiQuery } from '../lib/productFilters'
+import { type ProductSort, pageSize, readFilters, sortOptions, toApiQuery, writeFilters } from '../lib/productFilters'
 
 type ProductPage = components['schemas']['PagedResponseOfStorefrontProductListItem']
 
 export function ProductListPage() {
   const [searchParams] = useSearchParams()
+  const navigate = useNavigate()
   const filters = readFilters(searchParams)
+
+  // Changing a filter or the sort always goes back to page 1.
+  const applyFilters = ({ brand, minPrice, maxPrice }: FilterValues) =>
+    void navigate({ search: writeFilters({ ...filters, brand, minPrice, maxPrice, page: 1 }) })
+  const applySort = (sort: ProductSort) => void navigate({ search: writeFilters({ ...filters, sort, page: 1 }) })
 
   const products = useQuery({
     queryKey: ['products', filters],
@@ -29,9 +36,37 @@ export function ProductListPage() {
       </aside>
 
       <section aria-labelledby="products-heading" className="min-w-0">
-        <h1 id="products-heading" className="text-2xl font-bold">
-          Sản phẩm
-        </h1>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <h1 id="products-heading" className="text-2xl font-bold">
+            Sản phẩm
+          </h1>
+          <div>
+            <label htmlFor="sort" className="mr-2 text-sm font-medium">
+              Sắp xếp
+            </label>
+            <select
+              id="sort"
+              value={filters.sort}
+              onChange={(e) => applySort(e.target.value as ProductSort)}
+              className="rounded-md border border-border bg-white px-3 py-2"
+            >
+              {sortOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          {/* The key resets the form when the address changes (Back, "Xóa bộ lọc", a shared link). */}
+          <FilterForm
+            key={`${filters.brand ?? ''}|${filters.minPrice ?? ''}|${filters.maxPrice ?? ''}`}
+            initial={{ brand: filters.brand, minPrice: filters.minPrice, maxPrice: filters.maxPrice }}
+            onApply={applyFilters}
+          />
+        </div>
 
         {products.isPending && (
           <p role="status" className="mt-4 text-muted">
