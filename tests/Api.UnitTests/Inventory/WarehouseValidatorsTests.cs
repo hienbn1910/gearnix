@@ -1,4 +1,5 @@
 using Gearnix.Api.Modules.Inventory.Dtos;
+using Gearnix.Api.Modules.Inventory.Seeding;
 using Gearnix.Api.Modules.Inventory.Validators;
 
 namespace Gearnix.Api.UnitTests.Inventory;
@@ -84,5 +85,12 @@ public sealed class WarehouseValidatorsTests
 
         Assert.Equal(expectedValid, _update.Validate(ValidUpdate with { Name = text }).IsValid);
         Assert.Equal(expectedValid, _update.Validate(ValidUpdate with { City = text }).IsValid);
+    }
+
+    [Fact]
+    public void SeededWarehouses_AllPassTheCreateValidator()
+    {
+        // The seeder calls the service directly, skipping the HTTP validation filter.
+        Assert.All(WarehouseSeeder.Warehouses, warehouse => Assert.True(_create.Validate(warehouse).IsValid));
     }
 }

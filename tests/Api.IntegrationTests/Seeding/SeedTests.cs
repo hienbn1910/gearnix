@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Gearnix.Api.Data.Seeding;
 using Gearnix.Api.IntegrationTests.Catalog;
 using Gearnix.Api.IntegrationTests.Infrastructure;
+using Gearnix.Api.IntegrationTests.Inventory;
 using Gearnix.Api.Modules.Catalog.Seeding;
 
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
@@ -192,6 +193,58 @@ public sealed class SeedTests(PostgresFixture postgres)
         var page = await admin.GetFromJsonAsync<PageBody<ProductListItemBody>>(
             $"/api/admin/products?categoryId={before.CategoryId}&pageSize=100", Token);
         Assert.DoesNotContain(page!.Items, item => item.Slug.StartsWith("dien-thoai-kivo-pulse-mini-", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Seed_DevelopmentTwice_CreatesTheThreeWarehousesOnce()
+    {
+        // A database of its own, so the list holds only what seeding created.
+        await using var factory = new GearnixApiFactory(
+            await postgres.CreateFreshDatabaseAsync(Token), "Development", DemoPasswords(CustomerPassword));
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        var page = (await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses", Token))!;
+
+        Assert.Equal(
+            [("DN01", "Kho Đà Nẵng", "Đà Nẵng", true), ("HCM01", "Kho TP.HCM", "TP.HCM", true), ("HN01", "Kho Hà Nội", "Hà Nội", true)],
+            page.Items.Select(w => (w.Code, w.Name, w.City, w.IsActive)));
+        Assert.Equal(3, page.TotalCount);
+    }
+
+    [Fact]
+    public async Task Seed_LoadTestOnFreshDatabase_SeedsTheWarehouses()
+    {
+        await using var factory = new GearnixApiFactory(await postgres.CreateFreshDatabaseAsync(Token), "LoadTest");
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        var page = (await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses", Token))!;
+
+        Assert.Equal(["DN01", "HCM01", "HN01"], page.Items.Select(w => w.Code));
+    }
+
+    [Fact]
+    public async Task Seed_AfterAdminEditedASeededWarehouse_KeepsTheEdit()
+    {
+        await using var factory = new GearnixApiFactory(
+            await postgres.CreateFreshDatabaseAsync(Token), "Development", DemoPasswords(CustomerPassword));
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        var page = (await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses", Token))!;
+        var hanoi = page.Items.Single(w => w.Code == "HN01");
+        var update = await admin.PutAsJsonAsync($"/api/admin/warehouses/{hanoi.Id}",
+            new { name = "Kho Hà Nội (cũ)", city = "Hà Nội", isActive = false }, Token);
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        var after = (await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses", Token))!;
+
+        // Found again by its code, so it is neither recreated nor reset.
+        var hanoiAfter = after.Items.Single(w => w.Code == "HN01");
+        Assert.Equal(("Kho Hà Nội (cũ)", false), (hanoiAfter.Name, hanoiAfter.IsActive));
+        Assert.Equal(3, after.TotalCount);
     }
 
     /// <summary>Seeded products and SKUs, counted through the admin list of every seeded leaf category.</summary>

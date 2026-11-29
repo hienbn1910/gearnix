@@ -29,6 +29,15 @@ public sealed class WarehouseRepository(AppDbContext dbContext)
             .Select(w => ToResponse(w))
             .SingleOrDefaultAsync(cancellationToken);
 
+    /// <summary>Which of these warehouse codes already exist, in one query.</summary>
+    public async Task<HashSet<string>> GetExistingCodesAsync(
+        IReadOnlyCollection<string> codes, CancellationToken cancellationToken) =>
+        (await dbContext.Warehouses.AsNoTracking()
+            .Where(w => codes.Contains(w.Code))
+            .Select(w => w.Code)
+            .ToListAsync(cancellationToken))
+        .ToHashSet();
+
     /// <summary>The warehouse, tracked so that changes to it are saved.</summary>
     public Task<Warehouse?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Warehouses.SingleOrDefaultAsync(w => w.Id == id, cancellationToken);

@@ -1,6 +1,7 @@
 using Gearnix.Api.Common.Hosting;
 using Gearnix.Api.Modules.Catalog.Seeding;
 using Gearnix.Api.Modules.Identity;
+using Gearnix.Api.Modules.Inventory.Seeding;
 
 namespace Gearnix.Api.Data.Seeding;
 
@@ -36,9 +37,11 @@ public static class SeedCommand
 
         await using var scope = services.CreateAsyncScope();
 
-        // Order matters as later tasks add seeders: roles and accounts first, then catalog, then stock (W2-03).
+        // Order matters as later tasks add seeders: roles and accounts first, then catalog and warehouses, then
+        // stock (W2-03), which needs both.
         await scope.ServiceProvider.GetRequiredService<IdentitySeeder>().SeedAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredService<CatalogSeeder>().SeedAsync(cancellationToken);
+        await scope.ServiceProvider.GetRequiredService<WarehouseSeeder>().SeedAsync(cancellationToken);
 
         logger.LogInformation("Seeding completed in the {Environment} environment", environment.EnvironmentName);
         return 0;
