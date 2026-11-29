@@ -118,7 +118,7 @@ public sealed class CatalogSeedDataTests
     public void Brands_OnlyTheFictionalOnes()
     {
         Assert.All(Products, product =>
-            Assert.Contains(product.Request.Brand, new[] { "Novatech", "Kivo", "Zenra", "Vexa", "Orvio", "Mekon" }));
+            Assert.Contains(product.Request.Brand, new[] { "Novarix", "Kivo", "Zenra", "Vexa", "Orvio", "Mekon" }));
     }
 
     [Fact]

@@ -202,12 +202,12 @@ public static class CatalogSeedData
         ],
         f => new() { ["ports"] = f.PickRandom(1, 2, 3), ["warrantyMonths"] = f.PickRandom(12, 24) });
 
-    // ---- The products. Code + variant code = SKU code, e.g. NVT-AERO5G-128-BLK ----
+    // ---- The products. Code + variant code = SKU code, e.g. NVX-AERO5G-128-BLK ----
 
     private static readonly Model[] Models =
     [
-        new(Phone, "Novatech", "Aero 5G", "NVT-AERO5G", InactiveVariants: ["256-BLU"]),
-        new(Phone, "Novatech", "Aero Lite", "NVT-AEROL"),
+        new(Phone, "Novarix", "Aero 5G", "NVX-AERO5G", InactiveVariants: ["256-BLU"]),
+        new(Phone, "Novarix", "Aero Lite", "NVX-AEROL"),
         new(Phone, "Kivo", "Pulse X", "KIV-PULSEX", InactiveVariants: ["256-BLU"]),
         new(Phone, "Kivo", "Pulse Mini", "KIV-PULSEM"),
         new(Phone, "Zenra", "Edge Pro", "ZEN-EDGEP", InactiveVariants: ["256-BLU"]),
@@ -216,7 +216,7 @@ public static class CatalogSeedData
         new(Phone, "Orvio", "One", "ORV-ONE", IsActive: false),
 
         new(OfficeLaptop, "Orvio", "Book 14", "ORV-BOOK14"),
-        new(OfficeLaptop, "Novatech", "Slim 13", "NVT-SLIM13", InactiveVariants: ["16-1T"]),
+        new(OfficeLaptop, "Novarix", "Slim 13", "NVX-SLIM13", InactiveVariants: ["16-1T"]),
         new(OfficeLaptop, "Zenra", "Air 15", "ZEN-AIR15"),
         new(OfficeLaptop, "Mekon", "Work 14", "MEK-WORK14"),
 
@@ -235,7 +235,7 @@ public static class CatalogSeedData
         new(Ram, "Orvio", "Wave DDR5", "ORV-WAVE"),
 
         new(Ssd, "Mekon", "Rapid NVMe", "MEK-RAPID"),
-        new(Ssd, "Novatech", "Swift NVMe", "NVT-SWIFT"),
+        new(Ssd, "Novarix", "Swift NVMe", "NVX-SWIFT"),
         new(Ssd, "Zenra", "Bolt NVMe", "ZEN-BOLT"),
 
         new(GraphicsCard, "Vexa", "VX 50", "VEX-VX50"),
@@ -247,11 +247,11 @@ public static class CatalogSeedData
         new(Headphones, "Orvio", "Bass", "ORV-BASS"),
 
         new(MouseKeyboard, "Mekon", "Glide", "MEK-GLIDE"),
-        new(MouseKeyboard, "Novatech", "Click", "NVT-CLICK"),
+        new(MouseKeyboard, "Novarix", "Click", "NVX-CLICK"),
         new(MouseKeyboard, "Mekon", "Type K1", "MEK-K1", IsActive: false, Prefix: "Bàn phím"),
         new(MouseKeyboard, "Kivo", "Keys 75", "KIV-KEYS75", Prefix: "Bàn phím"),
 
-        new(Charger, "Novatech", "Charge", "NVT-CHARGE"),
+        new(Charger, "Novarix", "Charge", "NVX-CHARGE"),
         new(Charger, "Kivo", "Power", "KIV-POWER"),
         new(Charger, "Zenra", "Amp", "ZEN-AMP"),
     ];
