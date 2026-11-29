@@ -12,6 +12,9 @@ const messages: Record<string, string> = {
   forbidden: 'Bạn không có quyền thực hiện thao tác này.',
   not_found: 'Không tìm thấy nội dung bạn cần.',
   conflict: 'Dữ liệu vừa bị thay đổi. Vui lòng tải lại trang.',
+  csrf_header_missing: 'Yêu cầu bị từ chối. Vui lòng tải lại trang rồi thử lại.',
+  invalid_credentials: 'Email hoặc mật khẩu không đúng.',
+  email_taken: 'Email này đã được đăng ký.',
 }
 
 const fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.'

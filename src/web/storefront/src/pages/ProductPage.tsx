@@ -1,0 +1,149 @@
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { ApiError, apiFetch, type components } from '../api/client'
+import { ErrorMessage } from '../components/ErrorMessage'
+import { formatVnd } from '../lib/money'
+import { defaultSort, writeFilters } from '../lib/productFilters'
+import { NotFoundPage } from './NotFoundPage'
+
+type Product = components['schemas']['StorefrontProduct']
+
+export function ProductPage() {
+  const { slug = '' } = useParams()
+  const product = useQuery({
+    queryKey: ['product', slug],
+    queryFn: ({ signal }) => apiFetch<Product>(`/api/products/${encodeURIComponent(slug)}`, { signal }),
+  })
+
+  if (product.isPending) {
+    return (
+      <p role="status" className="text-muted">
+        Đang tải sản phẩm…
+      </p>
+    )
+  }
+
+  // A hidden or unknown product answers 404, as if it did not exist (Glossary: Visible product).
+  if (product.isError && product.error instanceof ApiError && product.error.status === 404) {
+    return <NotFoundPage title="Không tìm thấy sản phẩm" text="Sản phẩm này không tồn tại hoặc đã ngừng bán." />
+  }
+
+  if (product.isError) {
+    return <ErrorMessage error={product.error} onRetry={() => void product.refetch()} />
+  }
+
+  // The key resets the selected SKU when another product opens.
+  return <ProductDetails key={product.data.id} product={product.data} />
+}
+
+function ProductDetails({ product }: { product: Product }) {
+  // The API lists active SKUs cheapest first, so the first one is selected by default.
+  const [selectedSkuId, setSelectedSkuId] = useState(product.skus[0]?.id)
+  const selectedSku = product.skus.find((sku) => sku.id === selectedSkuId) ?? product.skus[0]
+  const specs = Object.entries(product.specs as Record<string, unknown>)
+
+  return (
+    <article>
+      <title>{`Gearnix — ${product.name}`}</title>
+      <nav aria-label="Vị trí" className="text-sm text-muted">
+        <Link to="/" className="hover:text-primary-hover hover:underline">
+          Sản phẩm
+        </Link>
+        {' / '}
+        <Link
+          to={{ pathname: '/', search: writeFilters({ categoryId: product.category.id, sort: defaultSort, page: 1 }) }}
+          className="hover:text-primary-hover hover:underline"
+        >
+          {product.category.name}
+        </Link>
+      </nav>
+
+      <p className="mt-4 text-muted">{product.brand}</p>
+      <h1 className="text-2xl font-bold">{product.name}</h1>
+
+      {selectedSku === undefined ? (
+        <p className="mt-4 text-muted">Sản phẩm chưa có phiên bản để bán.</p>
+      ) : (
+        <div className="mt-4">
+          <p className="text-2xl font-bold text-primary" aria-live="polite">
+            {formatVnd(selectedSku.price)}
+          </p>
+
+          <fieldset className="mt-4">
+            <legend className="font-medium">Phiên bản</legend>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {product.skus.map((sku) => (
+                <label
+                  key={sku.id}
+                  className={`cursor-pointer rounded-md border px-4 py-2 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus ${
+                    sku.id === selectedSku.id ? 'border-primary bg-white font-semibold text-primary' : 'border-border bg-white'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="sku"
+                    value={sku.id}
+                    checked={sku.id === selectedSku.id}
+                    onChange={() => setSelectedSkuId(sku.id)}
+                    className="sr-only"
+                  />
+                  {sku.variantName}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          {Object.keys(selectedSku.attributes).length > 0 && (
+            <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+              {Object.entries(selectedSku.attributes).map(([name, value]) => (
+                <div key={name} className="flex gap-1">
+                  <dt className="text-muted">{name}:</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          <p className="mt-1 text-sm text-muted">Mã: {selectedSku.skuCode}</p>
+        </div>
+      )}
+
+      {product.description && (
+        <section aria-labelledby="description-heading" className="mt-6">
+          <h2 id="description-heading" className="text-lg font-semibold">
+            Mô tả
+          </h2>
+          <p className="mt-2 whitespace-pre-line">{product.description}</p>
+        </section>
+      )}
+
+      {specs.length > 0 && (
+        <section aria-labelledby="specs-heading" className="mt-6">
+          <h2 id="specs-heading" className="text-lg font-semibold">
+            Thông số kỹ thuật
+          </h2>
+          <table className="mt-2 w-full max-w-xl border-collapse text-left">
+            <tbody>
+              {specs.map(([name, value]) => (
+                <tr key={name} className="border-b border-border">
+                  <th scope="row" className="py-2 pr-4 font-normal text-muted">
+                    {name}
+                  </th>
+                  <td className="py-2 break-words">{formatSpecValue(value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </article>
+  )
+}
+
+/** Specs keep their JSON type (text, number, yes/no), so each is shown in its own way. */
+function formatSpecValue(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'Có' : 'Không'
+  if (typeof value === 'number') return value.toLocaleString('vi-VN')
+  if (typeof value === 'string') return value
+  return JSON.stringify(value)
+}
