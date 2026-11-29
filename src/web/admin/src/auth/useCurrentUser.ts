@@ -3,8 +3,8 @@ import { ApiError, apiFetch, type components } from '../api/client'
 
 export type CurrentUser = components['schemas']['MeResponse']
 
-/** Query key of the current user; sign-in and sign-out (#30) will refresh it. */
-const currentUserKey = ['auth', 'me'] as const
+/** Query key of the current user; sign-in, sign-out and any 401 update it. */
+export const currentUserKey = ['auth', 'me'] as const
 
 /**
  * Who is signed in, read from the API on app start and again when the tab regains focus, so a sign-out in
