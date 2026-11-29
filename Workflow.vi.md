@@ -631,7 +631,7 @@ Các mã lỗi nghiệp vụ: `out_of_stock`, `invalid_status`, `too_many_pendin
 tồn tại, sai mật khẩu và tài khoản bị khóa trả lời giống hệt nhau), `csrf_header_missing` (403, §11.5),
 `sku_code_taken` (409), `slug_conflict` (409, hai mục cùng tên được tạo cùng lúc),
 `category_not_found` (400, danh mục trong body không tồn tại), `invalid_category_parent` (400, vi phạm quy tắc danh mục
-tối đa hai cấp).
+tối đa hai cấp), `warehouse_code_taken` (409, mã kho đã tồn tại).
 
 **Định dạng phản hồi**
 
@@ -898,6 +898,7 @@ script SQL, vì tồn kho ban đầu bắt buộc phải đi qua service nhập 
 |---|---|
 | W1-05 | Các vai trò và tài khoản `staff@demo.local` / `admin@demo.local` (tạo lệnh `seed`) |
 | W1-08 | Danh mục, sản phẩm, SKU và các khách demo |
+| W2-01 | Các kho `HN01`, `HCM01` và `DN01` (mọi môi trường có seed) |
 | W2-03 | Tồn kho ban đầu, qua service nhập kho |
 | W4-07 | 1.000 tài khoản khách của `LoadTest` |
 
@@ -946,7 +947,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 ### Tuần 2 — Kho
 
-- [ ] **W2-01** Kho (admin).
+- [ ] **W2-01** (#35) Kho (admin).
 - [ ] **W2-02** Bảng `stock_items` với ràng buộc CHECK và unique index.
 - [ ] ⭐ **W2-03** Nhập kho, ghi biến động trong cùng transaction; mở rộng seed để tạo tồn kho ban đầu qua service này.
 - [ ] **W2-04** Điều chỉnh tồn kho (chỉ Admin, bắt buộc lý do, không giảm xuống dưới `Reserved`).
@@ -1090,6 +1091,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-27 | Catalog công khai: `GET /categories` trả cả cây danh mục, không phân trang; giá trị `sort` của sản phẩm là `newest`, `priceAsc`, `priceDesc` (§9); W1-07 để `q`/`relevance` cho W4-05 và cache cho W4-06 (§14); index `lower(Brand)` cho products (§6.6); `page` tối đa 10.000 (§9) (#22) | Chủ dự án |
 | 2026-11-29 | Dựng frontend (W1-09): hai app và API chung một origin, admin app ở `/admin/` (ADR 0009, thêm vào §17); commit file kiểu API sinh tự động; hai app độc lập, không có package dùng chung; không cài skill thiết kế Hallmark, thay bằng checklist thiết kế ngắn tự viết; chia W1-09 thành các issue con #28–#30 (#27); ghim TypeScript 5.9 vì openapi-typescript chưa hỗ trợ TypeScript 7, React Router v8 ở chế độ declarative, và oxlint (linter của template Vite) thay cho ESLint (#28) | Chủ dự án |
 | 2026-11-29 | W5-01 có thêm phần làm đẹp nhẹ cho cả hai app (bố cục, khoảng cách, màu nhấn, ô ảnh giữ chỗ, banner trang chủ); giao diện giữ đơn giản đến lúc đó, ảnh sản phẩm vẫn nằm ngoài phạm vi (#30) | Chủ dự án |
+| 2026-11-29 | Kho (W2-01): mã lỗi `warehouse_code_taken` (§9); W2-01 seed ba kho (§13.4); mã kho không đổi sau khi tạo, kho ngừng hoạt động không nhận giữ hàng mới và không tính vào trạng thái tồn kho nhưng vẫn cho nhập hàng, điều chỉnh và giao hàng (`GLOSSARY.md`) (#35) | Chủ dự án |
 
 ---
 

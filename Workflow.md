@@ -632,7 +632,7 @@ Business error codes: `out_of_stock`, `invalid_status`, `too_many_pending_orders
 wrong password and locked account all look the same), `csrf_header_missing` (403, §11.5),
 `sku_code_taken` (409), `slug_conflict` (409, two items with the same name created at the same moment),
 `category_not_found` (400, the category in the request body does not exist), `invalid_category_parent` (400, breaks the
-two-level category rule).
+two-level category rule), `warehouse_code_taken` (409, the warehouse code already exists).
 
 **Response shapes**
 
@@ -898,6 +898,7 @@ SQL script, because initial stock must go through the goods-receipt service.
 |---|---|
 | W1-05 | Roles and the `staff@demo.local` / `admin@demo.local` accounts (introduces the `seed` command) |
 | W1-08 | Categories, products, SKUs and the demo customers |
+| W2-01 | The warehouses `HN01`, `HCM01` and `DN01` (every seeding environment) |
 | W2-03 | Initial stock, through the goods-receipt service |
 | W4-07 | The 1,000 `LoadTest` customers |
 
@@ -946,7 +947,7 @@ Every task follows the full process in `Rule.md` §1.
 
 ### Week 2 — Inventory
 
-- [ ] **W2-01** Warehouses (admin).
+- [ ] **W2-01** (#35) Warehouses (admin).
 - [ ] **W2-02** `stock_items` table with CHECK constraints and the unique index.
 - [ ] ⭐ **W2-03** Goods receipt with stock movements in the same transaction; extend the seed to create initial stock
   through this service.
@@ -1089,6 +1090,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-27 | Public catalog: `GET /categories` returns the whole category tree, not paginated; product `sort` values `newest`, `priceAsc`, `priceDesc` (§9); W1-07 leaves `q`/`relevance` to W4-05 and caching to W4-06 (§14); products index `lower(Brand)` (§6.6); `page` at most 10,000 (§9) (#22) | Project owner |
 | 2026-11-29 | Frontend setup (W1-09): both apps and the API on one origin, with the admin app at `/admin/` (ADR 0009, added to §17); generated API types committed; two self-contained apps with no shared package; no Hallmark design skill, a short own design checklist instead; W1-09 split into sub-issues #28–#30 (#27); TypeScript pinned to 5.9 because openapi-typescript does not support TypeScript 7 yet, React Router v8 in declarative mode, and oxlint, the Vite template's linter, instead of ESLint (#28) | Project owner |
 | 2026-11-29 | W5-01 gains a light visual pass on both apps (layout, spacing, accent colours, image placeholders, home banner); the design stays simple until then, and product images stay out of scope (#30) | Project owner |
+| 2026-11-29 | Warehouses (W2-01): error code `warehouse_code_taken` (§9); W2-01 seeds the three warehouses (§13.4); the warehouse code never changes after creation, and an inactive warehouse takes no new reservations and does not count toward stock status but still allows receipts, adjustments and shipping (`GLOSSARY.md`) (#35) | Project owner |
 
 ---
 
