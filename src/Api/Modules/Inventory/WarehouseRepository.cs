@@ -15,6 +15,10 @@ public sealed class WarehouseRepository(AppDbContext dbContext)
             .Select(w => ToResponse(w))
             .SingleOrDefaultAsync(cancellationToken);
 
+    /// <summary>The warehouse, tracked so that changes to it are saved.</summary>
+    public Task<Warehouse?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        dbContext.Warehouses.SingleOrDefaultAsync(w => w.Id == id, cancellationToken);
+
     public void Add(Warehouse warehouse) => dbContext.Warehouses.Add(warehouse);
 
     public Task SaveChangesAsync(CancellationToken cancellationToken) => dbContext.SaveChangesAsync(cancellationToken);

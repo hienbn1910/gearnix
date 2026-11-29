@@ -7,7 +7,11 @@ public sealed class WarehouseValidatorsTests
 {
     private static readonly CreateWarehouseRequest ValidCreate = new("HN01", "Kho Hà Nội", "Hà Nội");
 
+    private static readonly UpdateWarehouseRequest ValidUpdate = new("Kho Hà Nội", "Hà Nội", true);
+
     private readonly CreateWarehouseRequestValidator _create = new();
+
+    private readonly UpdateWarehouseRequestValidator _update = new();
 
     [Theory]
     [InlineData("HN01", true)]
@@ -60,5 +64,25 @@ public sealed class WarehouseValidatorsTests
         var request = new CreateWarehouseRequest(null!, null!, null!);
 
         Assert.False(_create.Validate(request).IsValid);
+    }
+
+    [Theory]
+    [InlineData("Kho", "Huế", true)]
+    [InlineData(" ", "Huế", false)]
+    [InlineData("Kho", "", false)]
+    public void Update_NameAndCity_RequiredAfterTrim(string name, string city, bool expectedValid)
+    {
+        Assert.Equal(expectedValid, _update.Validate(ValidUpdate with { Name = name, City = city }).IsValid);
+    }
+
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(101, false)]
+    public void Update_NameAndCityLength_AtMost100(int length, bool expectedValid)
+    {
+        var text = new string('x', length);
+
+        Assert.Equal(expectedValid, _update.Validate(ValidUpdate with { Name = text }).IsValid);
+        Assert.Equal(expectedValid, _update.Validate(ValidUpdate with { City = text }).IsValid);
     }
 }

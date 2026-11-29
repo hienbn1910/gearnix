@@ -85,4 +85,73 @@ public sealed class AdminWarehousesTests(PostgresFixture postgres)
         Assert.Equal(HttpStatusCode.Conflict, problem.Status);
         Assert.Equal("warehouse_code_taken", problem.Code);
     }
+
+    [Fact]
+    public async Task Update_ValidRequest_ReplacesNameCityAndActiveButKeepsCode()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var created = await CreateWarehouseAsync(admin, name: "Kho cũ", city: "Hà Nội");
+
+        // The code sent here is not part of the edit and must be ignored.
+        var response = await admin.PutAsJsonAsync($"/api/admin/warehouses/{created.Id}",
+            new { code = UniqueWarehouseCode(), name = "  Kho mới  ", city = "  Đà Nẵng  ", isActive = false }, Token);
+        var body = await response.Content.ReadFromJsonAsync<WarehouseBody>(Token);
+        var reread = await GetWarehouseAsync(admin, created.Id);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.NotNull(body);
+        Assert.Equal(created.Code, body.Code);
+        Assert.Equal("Kho mới", body.Name);
+        Assert.Equal("Đà Nẵng", body.City);
+        Assert.False(body.IsActive);
+        Assert.Equal(created.CreatedAt, body.CreatedAt);
+        Assert.True(body.UpdatedAt >= created.UpdatedAt);
+        Assert.Equal(body, reread);
+    }
+
+    [Fact]
+    public async Task Update_InactiveWarehouse_CanBeReactivated()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var created = await CreateWarehouseAsync(admin, isActive: false);
+
+        var response = await admin.PutAsJsonAsync($"/api/admin/warehouses/{created.Id}",
+            new { name = created.Name, city = created.City, isActive = true }, Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(created.IsActive);
+        Assert.True((await GetWarehouseAsync(admin, created.Id)).IsActive);
+    }
+
+    [Fact]
+    public async Task Update_UnknownId_Returns404NotFound()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+
+        var problem = await ProblemResponse.ReadAsync(await admin.PutAsJsonAsync(
+            $"/api/admin/warehouses/{Guid.CreateVersion7()}", new { name = "Kho", city = "Huế", isActive = true }, Token));
+
+        Assert.Equal(HttpStatusCode.NotFound, problem.Status);
+        Assert.Equal("not_found", problem.Code);
+    }
+
+    [Fact]
+    public async Task Update_InvalidFields_Returns400WithCamelCaseErrorKeys()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var created = await CreateWarehouseAsync(admin);
+
+        var problem = await ProblemResponse.ReadAsync(await admin.PutAsJsonAsync(
+            $"/api/admin/warehouses/{created.Id}", new { name = "", city = " ", isActive = true }, Token));
+
+        Assert.Equal(HttpStatusCode.BadRequest, problem.Status);
+        Assert.Equal("validation_failed", problem.Code);
+        var errors = problem.Body.GetProperty("errors");
+        Assert.True(errors.TryGetProperty("name", out _), problem.RawBody);
+        Assert.True(errors.TryGetProperty("city", out _), problem.RawBody);
+    }
 }

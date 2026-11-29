@@ -45,4 +45,25 @@ public sealed class WarehouseService(WarehouseRepository warehouses, TimeProvide
 
         return WarehouseRepository.ToResponse(warehouse);
     }
+
+    /// <summary>
+    /// Full replace of name, city and active flag; the code never changes. A warehouse can be deactivated at any
+    /// time, even while it holds stock. Two Admins editing at once: the last save wins.
+    /// </summary>
+    public async Task<Result<WarehouseResponse>> UpdateAsync(
+        Guid id, UpdateWarehouseRequest request, CancellationToken cancellationToken)
+    {
+        var warehouse = await warehouses.FindAsync(id, cancellationToken);
+        if (warehouse is null)
+        {
+            return InventoryErrors.NotFound;
+        }
+
+        warehouse.Name = request.Name.Trim();
+        warehouse.City = request.City.Trim();
+        warehouse.IsActive = request.IsActive;
+        warehouse.UpdatedAt = UtcClock.UtcNow(timeProvider);
+        await warehouses.SaveChangesAsync(cancellationToken);
+        return WarehouseRepository.ToResponse(warehouse);
+    }
 }

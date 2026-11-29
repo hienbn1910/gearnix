@@ -34,4 +34,13 @@ public sealed class AdminWarehousesController(WarehouseService warehouseService)
             ? Created($"/api/admin/warehouses/{result.Value.Id}", result.Value)
             : this.ToProblem(result.Error);
     }
+
+    [HttpPut("{id:guid}")]
+    [ProducesResponseType<WarehouseResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Update(Guid id, UpdateWarehouseRequest request, CancellationToken cancellationToken)
+    {
+        var result = await warehouseService.UpdateAsync(id, request, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
+    }
 }
