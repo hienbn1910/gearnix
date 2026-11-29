@@ -4,6 +4,7 @@ import { ApiError } from '../api/client'
 import { useAdminProduct } from '../catalog/products'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { ProductForm } from '../components/ProductForm'
+import { SkuSection } from '../components/SkuSection'
 import { formatVnd } from '../lib/money'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -72,6 +73,8 @@ export function ProductPage() {
           />
         </div>
       </section>
+
+      <SkuSection product={data} onNotice={setNotice} />
     </div>
   )
 }
