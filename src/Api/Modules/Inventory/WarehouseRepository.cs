@@ -9,6 +9,20 @@ namespace Gearnix.Api.Modules.Inventory;
 /// <summary>EF Core queries for warehouses; no business rules here.</summary>
 public sealed class WarehouseRepository(AppDbContext dbContext)
 {
+    public async Task<(IReadOnlyList<WarehouseResponse> Items, int TotalCount)> ListPageAsync(
+        int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = dbContext.Warehouses.AsNoTracking();
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(w => w.Code) // codes are unique, so the order is stable across pages
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(w => ToResponse(w))
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
+    }
+
     public Task<WarehouseResponse?> GetResponseAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Warehouses.AsNoTracking()
             .Where(w => w.Id == id)

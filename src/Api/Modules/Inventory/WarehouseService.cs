@@ -1,4 +1,5 @@
 using Gearnix.Api.Common.Errors;
+using Gearnix.Api.Common.Paging;
 using Gearnix.Api.Common.Time;
 using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Inventory.Dtos;
@@ -11,6 +12,12 @@ namespace Gearnix.Api.Modules.Inventory;
 /// <summary>Warehouses: Admin management, read access for Warehouse staff (Workflow.md §6.2, §9).</summary>
 public sealed class WarehouseService(WarehouseRepository warehouses, TimeProvider timeProvider)
 {
+    public async Task<PagedResponse<WarehouseResponse>> ListAsync(PageRequest page, CancellationToken cancellationToken)
+    {
+        var (items, totalCount) = await warehouses.ListPageAsync(page.Page, page.PageSize, cancellationToken);
+        return new PagedResponse<WarehouseResponse>(items, page.Page, page.PageSize, totalCount);
+    }
+
     public async Task<Result<WarehouseResponse>> GetAsync(Guid id, CancellationToken cancellationToken) =>
         await warehouses.GetResponseAsync(id, cancellationToken) is { } warehouse ? warehouse : InventoryErrors.NotFound;
 

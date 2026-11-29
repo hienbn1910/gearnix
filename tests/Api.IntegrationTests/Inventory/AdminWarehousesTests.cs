@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Gearnix.Api.Common.Security;
+using Gearnix.Api.IntegrationTests.Catalog;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 
 using static Gearnix.Api.IntegrationTests.Inventory.InventoryApi;
@@ -153,5 +155,104 @@ public sealed class AdminWarehousesTests(PostgresFixture postgres)
         var errors = problem.Body.GetProperty("errors");
         Assert.True(errors.TryGetProperty("name", out _), problem.RawBody);
         Assert.True(errors.TryGetProperty("city", out _), problem.RawBody);
+    }
+
+    [Fact]
+    public async Task List_Warehouses_PagedAndSortedByCode()
+    {
+        // A database of its own: other tests keep adding warehouses to the shared one, which would shift the pages.
+        await using var factory = new GearnixApiFactory(await postgres.CreateFreshDatabaseAsync(Token));
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        foreach (var code in new[] { "HCM01", "DN01", "HN01" })
+        {
+            await CreateWarehouseAsync(admin, code);
+        }
+
+        var first = await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses?page=1&pageSize=2", Token);
+        var second = await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses?page=2&pageSize=2", Token);
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(["DN01", "HCM01"], first.Items.Select(w => w.Code));
+        Assert.Equal(["HN01"], second.Items.Select(w => w.Code));
+        Assert.Equal((1, 2, 3), (first.Page, first.PageSize, first.TotalCount));
+        Assert.Equal(3, second.TotalCount);
+    }
+
+    [Fact]
+    public async Task ReadEndpoints_WarehouseStaff_Return200()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var staff = factory.CreateApiClientAs(Guid.CreateVersion7(), "WarehouseStaff");
+        var created = await CreateWarehouseAsync(admin);
+
+        var list = await staff.GetAsync("/api/admin/warehouses", Token);
+        var one = await GetWarehouseAsync(staff, created.Id);
+
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        Assert.Equal(created, one);
+    }
+
+    [Fact]
+    public async Task WriteEndpoints_WarehouseStaff_Return403()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var staff = factory.CreateApiClientAs(Guid.CreateVersion7(), "WarehouseStaff");
+        var created = await CreateWarehouseAsync(admin);
+
+        var create = await staff.PostAsJsonAsync("/api/admin/warehouses",
+            new { code = UniqueWarehouseCode(), name = "Kho", city = "Huế" }, Token);
+        var update = await staff.PutAsJsonAsync($"/api/admin/warehouses/{created.Id}",
+            new { name = "Kho", city = "Huế", isActive = false }, Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, update.StatusCode);
+        Assert.Equal(created, await GetWarehouseAsync(admin, created.Id));
+    }
+
+    [Fact]
+    public async Task Endpoints_Customer_Return403()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var customer = factory.CreateApiClientAs(Guid.CreateVersion7(), "Customer");
+
+        var list = await customer.GetAsync("/api/admin/warehouses", Token);
+        var one = await customer.GetAsync($"/api/admin/warehouses/{Guid.CreateVersion7()}", Token);
+        var create = await customer.PostAsJsonAsync("/api/admin/warehouses",
+            new { code = UniqueWarehouseCode(), name = "Kho", city = "Huế" }, Token);
+
+        Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, one.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+    }
+
+    [Fact]
+    public async Task Endpoints_Anonymous_Return401()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var client = factory.CreateApiClient();
+
+        var list = await client.GetAsync("/api/admin/warehouses", Token);
+        var create = await client.PostAsJsonAsync("/api/admin/warehouses",
+            new { code = UniqueWarehouseCode(), name = "Kho", city = "Huế" }, Token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, list.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, create.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_WithoutCsrfHeader_Returns403CsrfHeaderMissing()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        admin.DefaultRequestHeaders.Remove(CsrfHeaderMiddleware.HeaderName);
+
+        var problem = await ProblemResponse.ReadAsync(await admin.PostAsJsonAsync("/api/admin/warehouses",
+            new { code = UniqueWarehouseCode(), name = "Kho", city = "Huế" }, Token));
+
+        Assert.Equal(HttpStatusCode.Forbidden, problem.Status);
+        Assert.Equal("csrf_header_missing", problem.Code);
     }
 }
