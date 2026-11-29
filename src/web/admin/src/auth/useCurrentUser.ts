@@ -3,11 +3,12 @@ import { ApiError, apiFetch, type components } from '../api/client'
 
 export type CurrentUser = components['schemas']['MeResponse']
 
-/** Query key of the current user; sign-in and sign-out refresh it. */
-export const currentUserKey = ['auth', 'me'] as const
+/** Query key of the current user; sign-in and sign-out (#30) will refresh it. */
+const currentUserKey = ['auth', 'me'] as const
 
 /**
- * Who is signed in, read from the API on every app start. `null` means nobody is signed in.
+ * Who is signed in, read from the API on app start and again when the tab regains focus, so a sign-out in
+ * another tab is noticed (both apps share one session, ADR 0009). `null` means nobody is signed in.
  * Nothing is stored in the browser: the HttpOnly cookie is the only source of truth (ADR 0004).
  * Role checks in the app only choose what to show; the API enforces access.
  */
