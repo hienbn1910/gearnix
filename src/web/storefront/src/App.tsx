@@ -1,5 +1,5 @@
 import { Link, Route, Routes } from 'react-router'
-import { HomePage } from './pages/HomePage'
+import { ProductListPage } from './pages/ProductListPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 export default function App() {
@@ -14,7 +14,7 @@ export default function App() {
       </header>
       <main className="mx-auto max-w-5xl px-4 py-6">
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<ProductListPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>
