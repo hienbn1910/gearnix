@@ -1,7 +1,7 @@
-namespace Gearnix.Api.Modules.Catalog;
+namespace Gearnix.Api.Common.Time;
 
-/// <summary>"Now" for catalog timestamps.</summary>
-public static class CatalogClock
+/// <summary>"Now" for timestamps saved to the database, shared by the modules.</summary>
+public static class UtcClock
 {
     /// <summary>
     /// The current UTC time, cut to whole microseconds: PostgreSQL stores no finer, so the value returned right after

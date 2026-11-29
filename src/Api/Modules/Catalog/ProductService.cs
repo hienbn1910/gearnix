@@ -2,6 +2,7 @@ using System.Text.Json;
 
 using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Paging;
+using Gearnix.Api.Common.Time;
 using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Catalog.Dtos;
 using Gearnix.Api.Modules.Catalog.Entities;
@@ -53,7 +54,7 @@ public sealed class ProductService(
 
         var name = request.Name.Trim();
         var baseSlug = VietnameseText.ToSlug(name);
-        var now = CatalogClock.UtcNow(timeProvider);
+        var now = UtcClock.UtcNow(timeProvider);
         var product = new Product
         {
             Id = Guid.CreateVersion7(),
@@ -107,7 +108,7 @@ public sealed class ProductService(
         product.Description = request.Description?.Trim() ?? "";
         product.Specs = SerializeSpecs(request.Specs);
         product.IsActive = request.IsActive;
-        product.UpdatedAt = CatalogClock.UtcNow(timeProvider);
+        product.UpdatedAt = UtcClock.UtcNow(timeProvider);
         await products.SaveChangesAsync(cancellationToken);
 
         // Read back with the SKUs, which this request did not load.
@@ -117,7 +118,7 @@ public sealed class ProductService(
     public async Task<Result<SkuResponse>> CreateSkuAsync(
         Guid productId, SkuRequest request, CancellationToken cancellationToken)
     {
-        var now = CatalogClock.UtcNow(timeProvider);
+        var now = UtcClock.UtcNow(timeProvider);
         var sku = new Sku
         {
             Id = Guid.CreateVersion7(),
@@ -152,7 +153,7 @@ public sealed class ProductService(
                 sku.Price = request.Price;
                 sku.Attributes = SerializeAttributes(request.Attributes);
                 sku.IsActive = request.IsActive;
-                sku.UpdatedAt = CatalogClock.UtcNow(timeProvider);
+                sku.UpdatedAt = UtcClock.UtcNow(timeProvider);
             }
 
             return sku;
