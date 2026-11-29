@@ -8,6 +8,7 @@ public static class CatalogSetup
         services.AddScoped<CategoryService>();
         services.AddScoped<ProductRepository>();
         services.AddScoped<ProductService>();
+        services.AddScoped<Seeding.CatalogSeeder>();
         return services;
     }
 }

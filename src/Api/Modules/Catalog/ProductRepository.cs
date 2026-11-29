@@ -150,6 +150,22 @@ public sealed class ProductRepository(AppDbContext dbContext)
         return found is null ? null : ToResponse(found.Product, found.Skus.Select(ToResponse).ToList());
     }
 
+    /// <summary>The ids of the products that have one of these slugs, by slug, in one query.</summary>
+    public async Task<Dictionary<string, Guid>> GetIdsBySlugsAsync(
+        IReadOnlyCollection<string> slugs, CancellationToken cancellationToken) =>
+        await dbContext.Products.AsNoTracking()
+            .Where(p => slugs.Contains(p.Slug))
+            .ToDictionaryAsync(p => p.Slug, p => p.Id, cancellationToken);
+
+    /// <summary>Which of these SKU codes (stored form) already exist, on any product, in one query.</summary>
+    public async Task<HashSet<string>> GetExistingSkuCodesAsync(
+        IReadOnlyCollection<string> skuCodes, CancellationToken cancellationToken) =>
+        (await dbContext.Skus.AsNoTracking()
+            .Where(s => skuCodes.Contains(s.SkuCode))
+            .Select(s => s.SkuCode)
+            .ToListAsync(cancellationToken))
+        .ToHashSet();
+
     /// <summary>The product, tracked so that changes to it are saved.</summary>
     public Task<Product?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);

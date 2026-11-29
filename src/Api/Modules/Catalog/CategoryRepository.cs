@@ -36,6 +36,13 @@ public sealed class CategoryRepository(AppDbContext dbContext)
             .Select(c => ToResponse(c))
             .SingleOrDefaultAsync(cancellationToken);
 
+    /// <summary>The ids of the categories that have one of these slugs, by slug, in one query.</summary>
+    public async Task<Dictionary<string, Guid>> GetIdsBySlugsAsync(
+        IReadOnlyCollection<string> slugs, CancellationToken cancellationToken) =>
+        await dbContext.Categories.AsNoTracking()
+            .Where(c => slugs.Contains(c.Slug))
+            .ToDictionaryAsync(c => c.Slug, c => c.Id, cancellationToken);
+
     /// <summary>The category, tracked so that changes to it are saved.</summary>
     public Task<Category?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Categories.SingleOrDefaultAsync(c => c.Id == id, cancellationToken);
