@@ -8,6 +8,9 @@ namespace Gearnix.Api.Modules.Catalog.Seeding;
 /// names and min prices follow the normal rules. Idempotent by natural keys: categories and products are found by
 /// slug, SKUs by code. A missing item is created; an existing one is left exactly as it is, even if an Admin has
 /// changed it. A run that stopped half-way is completed by the next one.
+/// The key decides on its own: an item an Admin created with a seeded name (same slug) is treated as the seeded one,
+/// and a seeded SKU code that already exists, on any product, is not created again. In Development and Demo, where
+/// seeding runs before anyone edits the catalog, that is the wanted behaviour.
 /// </summary>
 public sealed class CatalogSeeder(
     CategoryRepository categoryRepository,
@@ -24,14 +27,13 @@ public sealed class CatalogSeeder(
 
         // What already exists is read up front, in two queries, instead of one query per item.
         var productIds = await productRepository.GetIdsBySlugsAsync(
-            products.Select(product => VietnameseText.ToSlug(product.Request.Name)).ToList(), cancellationToken);
+            products.Select(product => product.Slug).ToList(), cancellationToken);
         var existingCodes = await productRepository.GetExistingSkuCodesAsync(
             products.SelectMany(product => product.Skus).Select(sku => sku.SkuCode).ToList(), cancellationToken);
 
         foreach (var product in products)
         {
-            var slug = VietnameseText.ToSlug(product.Request.Name);
-            if (productIds.TryGetValue(slug, out var productId))
+            if (productIds.TryGetValue(product.Slug, out var productId))
             {
                 counts.ProductsSkipped++;
             }
@@ -66,11 +68,7 @@ public sealed class CatalogSeeder(
     /// <summary>Creates the missing categories, parents before children; returns every seeded category's id by slug.</summary>
     private async Task<Dictionary<string, Guid>> SeedCategoriesAsync(SeedCounts counts, CancellationToken cancellationToken)
     {
-        var slugs = CatalogSeedData.Categories
-            .SelectMany(category => category.Children.Prepend(category.Name))
-            .Select(VietnameseText.ToSlug)
-            .ToList();
-        var ids = await categoryRepository.GetIdsBySlugsAsync(slugs, cancellationToken);
+        var ids = await categoryRepository.GetIdsBySlugsAsync(CatalogSeedData.CategorySlugs(), cancellationToken);
 
         for (var i = 0; i < CatalogSeedData.Categories.Count; i++)
         {

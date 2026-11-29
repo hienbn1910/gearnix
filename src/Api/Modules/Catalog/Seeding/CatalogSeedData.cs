@@ -24,6 +24,10 @@ public static class CatalogSeedData
         new("Phụ kiện", ["Tai nghe", "Chuột & bàn phím", "Sạc & cáp"]),
     ];
 
+    /// <summary>The slugs of every seeded category, parents and sub-categories.</summary>
+    public static IReadOnlyList<string> CategorySlugs() =>
+        Categories.SelectMany(category => category.Children.Prepend(category.Name)).Select(VietnameseText.ToSlug).ToList();
+
     /// <summary>Builds the products; the same list, value for value, on every call.</summary>
     public static IReadOnlyList<SeedProduct> BuildProducts()
     {

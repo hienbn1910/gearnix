@@ -57,12 +57,9 @@ public sealed class CatalogSeedDataTests
     [Fact]
     public void Keys_ProductSlugsAndSkuCodesAreUnique()
     {
-        var slugs = Products.Select(product => VietnameseText.ToSlug(product.Request.Name)).ToList();
+        var slugs = Products.Select(product => product.Slug).ToList();
         var codes = Products.SelectMany(product => product.Skus).Select(sku => sku.SkuCode).ToList();
-        var categorySlugs = CatalogSeedData.Categories
-            .SelectMany(category => category.Children.Prepend(category.Name))
-            .Select(VietnameseText.ToSlug)
-            .ToList();
+        var categorySlugs = CatalogSeedData.CategorySlugs();
 
         Assert.Equal(slugs.Count, slugs.Distinct().Count());
         Assert.Equal(codes.Count, codes.Distinct().Count());
@@ -89,6 +86,22 @@ public sealed class CatalogSeedDataTests
     public void Prices_WholeMultiplesOf10000()
     {
         Assert.All(Products.SelectMany(product => product.Skus), sku => Assert.Equal(0, sku.Price % 10_000m));
+    }
+
+    [Theory]
+    [InlineData("Điện thoại", 3_000_000, 30_000_000)]
+    [InlineData("Laptop văn phòng", 12_000_000, 60_000_000)]
+    [InlineData("Laptop gaming", 12_000_000, 60_000_000)]
+    [InlineData("Tai nghe", 100_000, 3_000_000)]
+    [InlineData("Chuột & bàn phím", 100_000, 3_000_000)]
+    [InlineData("Sạc & cáp", 100_000, 3_000_000)]
+    public void Prices_WithinTheAgreedRangeOfTheirKind(string category, long min, long max)
+    {
+        var prices = Products.Where(product => product.CategoryName == category)
+            .SelectMany(product => product.Skus).Select(sku => sku.Price).ToList();
+
+        Assert.NotEmpty(prices);
+        Assert.All(prices, price => Assert.InRange(price, min, max));
     }
 
     [Fact]
