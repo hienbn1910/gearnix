@@ -30,7 +30,7 @@ public sealed class AdminProductListTests(PostgresFixture postgres)
         var first = page.Items[0];
         Assert.Equal(newer.Name, first.Name);
         Assert.Equal(newer.Slug, first.Slug);
-        Assert.Equal("Novatech", first.Brand);
+        Assert.Equal("Novarix", first.Brand);
         Assert.Equal(category.Id, first.CategoryId);
         Assert.Equal(2, first.SkuCount);
         Assert.Equal(12_000_000m, first.MinPrice);

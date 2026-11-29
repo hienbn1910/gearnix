@@ -21,7 +21,7 @@ internal static class CatalogApi
     }
 
     public static async Task<ProductBody> CreateProductAsync(
-        HttpClient admin, Guid categoryId, string? name = null, bool isActive = true, string brand = "Novatech")
+        HttpClient admin, Guid categoryId, string? name = null, bool isActive = true, string brand = "Novarix")
     {
         var response = await admin.PostAsJsonAsync("/api/admin/products",
             new

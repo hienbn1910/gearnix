@@ -42,12 +42,15 @@ Requirements: [.NET SDK 10](https://dotnet.microsoft.com/download) and Docker wi
    dotnet ef database update --project src/Api
    ```
 
-5. Set the demo account passwords (any values you like; kept outside the repository) and seed the roles and the
-   `staff@demo.local` / `admin@demo.local` accounts. Seeding is idempotent, so it can be run again safely:
+5. Set the demo account passwords (any values you like; kept outside the repository) and seed the database:
+   the roles, the `staff@demo.local` / `admin@demo.local` accounts, the demo customers `customer1@demo.local` /
+   `customer2@demo.local` (one shared password), and the demo catalog (about 40 products with fictional brands).
+   Seeding is idempotent: running it again only adds what is missing and never changes existing data:
 
    ```bash
    dotnet user-secrets set "Seed:StaffPassword" "<staff password>" --project src/Api
    dotnet user-secrets set "Seed:AdminPassword" "<admin password>" --project src/Api
+   dotnet user-secrets set "Seed:CustomerPassword" "<customer password>" --project src/Api
    dotnet run --project src/Api -- seed
    ```
 

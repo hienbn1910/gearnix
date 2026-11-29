@@ -21,7 +21,7 @@ public sealed class AdminProductsTests(PostgresFixture postgres)
         {
             categoryId = category.Id,
             name = $" Điện thoại Nova X 5G {suffix} ",
-            brand = " Novatech ",
+            brand = " Novarix ",
             description = "Màn hình 6.5 inch",
             specs = new { cpu = "N1", ramGb = 16, nfc = true },
         }, Token);
@@ -32,7 +32,7 @@ public sealed class AdminProductsTests(PostgresFixture postgres)
         Assert.Equal($"/api/admin/products/{body.Id}", response.Headers.Location?.OriginalString);
         Assert.Equal($"Điện thoại Nova X 5G {suffix}", body.Name);
         Assert.Equal($"dien-thoai-nova-x-5g-{suffix}", body.Slug);
-        Assert.Equal("Novatech", body.Brand);
+        Assert.Equal("Novarix", body.Brand);
         Assert.Equal(category.Id, body.CategoryId);
         Assert.Equal("N1", body.Specs["cpu"].GetString());
         Assert.Equal(16, body.Specs["ramGb"].GetInt32());

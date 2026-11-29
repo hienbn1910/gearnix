@@ -29,7 +29,7 @@ public sealed class StorefrontProductPageTests(PostgresFixture postgres)
         Assert.Equal(product.Id, page!.Id);
         Assert.Equal(product.Slug, page.Slug);
         Assert.Equal(product.Name, page.Name);
-        Assert.Equal("Novatech", page.Brand);
+        Assert.Equal("Novarix", page.Brand);
         Assert.Equal("Mô tả", page.Description);
         Assert.Equal("N1", page.Specs["cpu"].GetString());
         Assert.Equal(8, page.Specs["ramGb"].GetInt32());

@@ -33,7 +33,7 @@ public sealed class StorefrontProductListTests(PostgresFixture postgres)
         Assert.Equal(2, page.TotalCount);
         Assert.Equal([newer.Id, older.Id], page.Items.Select(item => item.Id));
         Assert.Equal(
-            new StorefrontProductBody(newer.Id, newer.Slug, newer.Name, "Novatech", 7_000_000m, category.Id),
+            new StorefrontProductBody(newer.Id, newer.Slug, newer.Name, "Novarix", 7_000_000m, category.Id),
             page.Items[0]);
     }
 
@@ -222,7 +222,7 @@ public sealed class StorefrontProductListTests(PostgresFixture postgres)
     }
 
     private static async Task<ProductBody> CreateVisibleProductAsync(
-        HttpClient admin, Guid categoryId, decimal price, string brand = "Novatech")
+        HttpClient admin, Guid categoryId, decimal price, string brand = "Novarix")
     {
         var product = await CreateProductAsync(admin, categoryId, brand: brand);
         await CreateSkuAsync(admin, product.Id, price);
