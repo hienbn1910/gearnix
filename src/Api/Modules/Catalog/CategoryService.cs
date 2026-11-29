@@ -1,5 +1,6 @@
 using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Paging;
+using Gearnix.Api.Common.Time;
 using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Catalog.Dtos;
 using Gearnix.Api.Modules.Catalog.Entities;
@@ -54,7 +55,7 @@ public sealed class CategoryService(CategoryRepository categories, TimeProvider 
             }
         }
 
-        var now = CatalogClock.UtcNow(timeProvider);
+        var now = UtcClock.UtcNow(timeProvider);
         var category = new Category
         {
             Id = Guid.CreateVersion7(),
@@ -118,7 +119,7 @@ public sealed class CategoryService(CategoryRepository categories, TimeProvider 
         category.Name = request.Name.Trim();
         category.ParentId = request.ParentId;
         category.SortOrder = request.SortOrder;
-        category.UpdatedAt = CatalogClock.UtcNow(timeProvider);
+        category.UpdatedAt = UtcClock.UtcNow(timeProvider);
         await categories.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return CategoryRepository.ToResponse(category);
