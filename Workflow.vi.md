@@ -938,8 +938,8 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] **W1-06** (#17) Quản trị Catalog: danh mục, sản phẩm, SKU (DTO, validator, sinh slug, cập nhật `MinPrice`).
 - [x] **W1-07** (#22) Catalog công khai: cây danh mục, danh sách sản phẩm (lọc, sắp xếp, phân trang) và chi tiết sản phẩm;
   chỉ sản phẩm hiển thị được. Tìm kiếm `q` và kiểu sắp xếp `relevance` làm ở W4-05, cache ở W4-06.
-- [ ] **W1-08** (#25) Dữ liệu mẫu bằng Bogus (§13.4): danh mục, sản phẩm, SKU và khách demo. **Chưa có tồn kho** (thêm ở W2-03).
-- [ ] **W1-09** Dựng frontend: hai app Vite, routing, Tailwind, TanStack Query, sinh kiểu API,
+- [x] **W1-08** (#25) Dữ liệu mẫu bằng Bogus (§13.4): danh mục, sản phẩm, SKU và khách demo. **Chưa có tồn kho** (thêm ở W2-03).
+- [ ] **W1-09** (#27; issue con #28, #29, #30) Dựng frontend: hai app Vite, routing, Tailwind, TanStack Query, sinh kiểu API,
   trang đăng nhập, danh sách và chi tiết sản phẩm (storefront), quản lý sản phẩm (admin); thêm job lint, build và
   `npm audit` cho frontend vào CI.
   *Xong khi:* CI kiểm tra cả hai app frontend.
@@ -1051,6 +1051,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 6. `0006-csrf-protection-for-cookie-auth.md`
 7. `0007-single-instance-deployment-and-backups.md`
 8. `0008-github-issues-and-agent-skills-workflow.md`
+9. `0009-one-origin-for-frontends-and-api.md` — storefront, admin app (`/admin/`) và API (`/api/`) chung một origin; không dùng CORS
 
 (Issue, ADR và glossary viết bằng tiếng Anh để AI đọc thống nhất; có thể bình luận thêm bằng tiếng Việt nếu cần.)
 
@@ -1085,6 +1086,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-26 | Identity: mã lỗi `email_taken`, `invalid_credentials`, `csrf_header_missing` (§9); bắt đăng nhập mặc định cho mọi controller thay vì fallback policy, để route không tồn tại vẫn trả `404`; Data Protection nạp khóa từ database lúc khởi động (§11.3) (#14) | Chủ dự án |
 | 2026-11-27 | Catalog: `MinPrice` cho phép `null`, thêm `CreatedAt`/`UpdatedAt` cho các bảng catalog (§6.1); index cho categories và products `(CreatedAt, Id)` (§6.6); mã lỗi `sku_code_taken`, `slug_conflict`, `category_not_found`, `invalid_category_parent` (§9) (#17) | Chủ dự án |
 | 2026-11-27 | Catalog công khai: `GET /categories` trả cả cây danh mục, không phân trang; giá trị `sort` của sản phẩm là `newest`, `priceAsc`, `priceDesc` (§9); W1-07 để `q`/`relevance` cho W4-05 và cache cho W4-06 (§14); index `lower(Brand)` cho products (§6.6); `page` tối đa 10.000 (§9) (#22) | Chủ dự án |
+| 2026-11-29 | Dựng frontend (W1-09): hai app và API chung một origin, admin app ở `/admin/` (ADR 0009, thêm vào §17); commit file kiểu API sinh tự động; hai app độc lập, không có package dùng chung; không cài skill thiết kế Hallmark, thay bằng checklist thiết kế ngắn tự viết; chia W1-09 thành các issue con #28–#30 (#27); ghim TypeScript 5.9 vì openapi-typescript chưa hỗ trợ TypeScript 7, React Router v8 ở chế độ declarative, và oxlint (linter của template Vite) thay cho ESLint (#28) | Chủ dự án |
 
 ---
 

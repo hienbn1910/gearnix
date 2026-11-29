@@ -12,7 +12,8 @@ under concurrency, reservations with expiry, idempotent checkout and payments, a
 
 ## Run locally
 
-Requirements: [.NET SDK 10](https://dotnet.microsoft.com/download) and Docker with Docker Compose.
+Requirements: [.NET SDK 10](https://dotnet.microsoft.com/download), Docker with Docker Compose, and
+[Node.js](https://nodejs.org) 26 for the frontend apps (the version is pinned in `.nvmrc`; with nvm, run `nvm use`).
 
 1. Create your local environment file and set a database password:
 
@@ -63,6 +64,18 @@ Requirements: [.NET SDK 10](https://dotnet.microsoft.com/download) and Docker wi
 
    API documentation (Development only): http://localhost:5296/api/docs. Every `POST`/`PUT`/`PATCH`/`DELETE` request
    needs the header `X-CSRF: 1`.
+
+7. In two more terminals, start the frontend apps. Each dev server forwards `/api` to the API above, so the browser
+   sees the app and the API on one origin and the sign-in cookie works
+   ([ADR 0009](docs/adr/0009-one-origin-for-frontends-and-api.md)):
+
+   ```bash
+   cd src/web/storefront && npm install && npm run dev   # http://localhost:5173/
+   cd src/web/admin && npm install && npm run dev        # http://localhost:5174/admin/
+   ```
+
+   Check an app with `npm run lint && npm run build`. After an API change, run `npm run gen:api` in each app while the
+   API is running, and commit the regenerated `src/api/schema.d.ts`.
 
 Build and test everything with `dotnet build` and `dotnet test`. Integration tests need Docker running: they start their own PostgreSQL container.
 
