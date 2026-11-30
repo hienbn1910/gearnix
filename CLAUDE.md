@@ -213,6 +213,7 @@ These are the reason the project exists. Breaking any of them is a critical bug.
 8. No external calls inside a database transaction.
 9. Money is `decimal`. Times are UTC, from `TimeProvider`.
 10. Initial and test stock is created through the goods-receipt service, never by inserting `stock_items` directly.
+    Only exception: schema-constraint tests, which write invalid stock items on purpose to prove the database rejects them.
 
 ---
 

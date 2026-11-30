@@ -28,7 +28,7 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **Warehouse** | A physical location holding stock, in a city. Warehouses are deactivated, never deleted | store, branch |
 | **Warehouse code** | The short, unique name staff use for a warehouse (`HN01`, `HCM01`, `DN01`). Chosen when the warehouse is created and never changed, so the stock ledger stays readable | warehouse id (in UI text) |
 | **Active / Inactive warehouse** | An inactive warehouse takes no new reservations and does not count toward stock status. Staff can still receive goods, adjust stock and ship orders already reserved there, so it can be emptied before it closes | closed, deleted |
-| **Stock item** | The stock of one SKU in one warehouse | inventory row |
+| **Stock item** | The stock of one SKU in one warehouse. A SKU without a stock item in a warehouse has nothing there (`OnHand` and `Reserved` are 0). Created by the first goods receipt and never removed, even when empty, because the stock ledger refers to it | inventory row |
 | **OnHand** | Units physically in the warehouse | quantity, stock |
 | **Reserved** | Units promised to orders that are not shipped yet | held, locked |
 | **Available** | `OnHand - Reserved`. Computed, never stored | free stock |
