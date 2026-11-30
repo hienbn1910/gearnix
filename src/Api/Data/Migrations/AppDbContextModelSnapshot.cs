@@ -352,6 +352,70 @@ namespace Gearnix.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Gearnix.Api.Modules.Inventory.Entities.StockMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("OnHandAfter")
+                        .HasColumnType("integer")
+                        .HasColumnName("on_hand_after");
+
+                    b.Property<int>("QuantityDelta")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity_delta");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid?>("ReferenceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reference_id");
+
+                    b.Property<string>("ReferenceType")
+                        .HasColumnType("text")
+                        .HasColumnName("reference_type");
+
+                    b.Property<Guid>("SkuId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sku_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("type");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_movements");
+
+                    b.HasIndex("SkuId", "WarehouseId", "CreatedAt", "Id")
+                        .HasDatabaseName("ix_stock_movements_sku_id_warehouse_id_created_at_id");
+
+                    b.ToTable("stock_movements", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_movements_on_hand_after_non_negative", "on_hand_after >= 0");
+
+                            t.HasCheckConstraint("ck_stock_movements_quantity_delta_non_zero", "quantity_delta <> 0");
+
+                            t.HasCheckConstraint("ck_stock_movements_type", "type IN ('Receipt', 'Shipment', 'Adjustment')");
+                        });
+                });
+
             modelBuilder.Entity("Gearnix.Api.Modules.Inventory.Entities.Warehouse", b =>
                 {
                     b.Property<Guid>("Id")
