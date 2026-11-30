@@ -301,6 +301,57 @@ namespace Gearnix.Api.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("Gearnix.Api.Modules.Inventory.Entities.StockItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("OnHand")
+                        .HasColumnType("integer")
+                        .HasColumnName("on_hand");
+
+                    b.Property<int>("Reserved")
+                        .HasColumnType("integer")
+                        .HasColumnName("reserved");
+
+                    b.Property<Guid>("SkuId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sku_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_items");
+
+                    b.HasIndex("WarehouseId")
+                        .HasDatabaseName("ix_stock_items_warehouse_id");
+
+                    b.HasIndex("SkuId", "WarehouseId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stock_items_sku_id_warehouse_id");
+
+                    b.ToTable("stock_items", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_items_on_hand_non_negative", "on_hand >= 0");
+
+                            t.HasCheckConstraint("ck_stock_items_reserved_non_negative", "reserved >= 0");
+
+                            t.HasCheckConstraint("ck_stock_items_reserved_within_on_hand", "reserved <= on_hand");
+                        });
+                });
+
             modelBuilder.Entity("Gearnix.Api.Modules.Inventory.Entities.Warehouse", b =>
                 {
                     b.Property<Guid>("Id")
@@ -557,6 +608,23 @@ namespace Gearnix.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_skus_products_product_id");
+                });
+
+            modelBuilder.Entity("Gearnix.Api.Modules.Inventory.Entities.StockItem", b =>
+                {
+                    b.HasOne("Gearnix.Api.Modules.Catalog.Entities.Sku", null)
+                        .WithMany()
+                        .HasForeignKey("SkuId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_items_skus_sku_id");
+
+                    b.HasOne("Gearnix.Api.Modules.Inventory.Entities.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_items_warehouses_warehouse_id");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

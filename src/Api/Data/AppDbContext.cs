@@ -29,6 +29,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
 
+    public DbSet<StockItem> StockItems => Set<StockItem>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         // PascalCase in C#, snake_case in PostgreSQL (Workflow.md §6).
@@ -44,6 +46,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.ApplyConfiguration(new ProductConfiguration());
         modelBuilder.ApplyConfiguration(new SkuConfiguration());
         modelBuilder.ApplyConfiguration(new WarehouseConfiguration());
+        modelBuilder.ApplyConfiguration(new StockItemConfiguration());
 
         // Trigram matching for Vietnamese product search (Workflow.md §10).
         modelBuilder.HasPostgresExtension("pg_trgm");

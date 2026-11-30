@@ -152,6 +152,7 @@ without any cross-site configuration. In development, the Vite dev-server proxy 
 Ordering ──► Catalog     (prices, SKU data)
 Ordering ──► Inventory   (reserve / release / ship)
 Payment  ──► Ordering    (mark order paid)
+Inventory ─► Catalog     (database foreign key only: stock items reference SKUs)
 ```
 
 - **No cycles.** Inventory never depends on Ordering; it stores only a reference (`ReferenceType`, `ReferenceId`).
@@ -948,7 +949,7 @@ Every task follows the full process in `Rule.md` §1.
 ### Week 2 — Inventory
 
 - [x] **W2-01** (#35) Warehouses (admin).
-- [ ] **W2-02** `stock_items` table with CHECK constraints and the unique index.
+- [ ] **W2-02** (#39) `stock_items` table with CHECK constraints and the unique index.
 - [ ] ⭐ **W2-03** Goods receipt with stock movements in the same transaction; extend the seed to create initial stock
   through this service.
 - [ ] **W2-04** Stock adjustment (Admin only, reason required, cannot go below `Reserved`).
@@ -1091,6 +1092,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-29 | Frontend setup (W1-09): both apps and the API on one origin, with the admin app at `/admin/` (ADR 0009, added to §17); generated API types committed; two self-contained apps with no shared package; no Hallmark design skill, a short own design checklist instead; W1-09 split into sub-issues #28–#30 (#27); TypeScript pinned to 5.9 because openapi-typescript does not support TypeScript 7 yet, React Router v8 in declarative mode, and oxlint, the Vite template's linter, instead of ESLint (#28) | Project owner |
 | 2026-11-29 | W5-01 gains a light visual pass on both apps (layout, spacing, accent colours, image placeholders, home banner); the design stays simple until then, and product images stay out of scope (#30) | Project owner |
 | 2026-11-29 | Warehouses (W2-01): error code `warehouse_code_taken` (§9); W2-01 seeds the three warehouses (§13.4); the warehouse code never changes after creation, and an inactive warehouse takes no new reservations and does not count toward stock status but still allows receipts, adjustments and shipping (`GLOSSARY.md`) (#35) | Project owner |
+| 2026-11-30 | Stock items (W2-02): Inventory → Catalog dependency at the database level only, a foreign key from stock items to SKUs (§5.3); a SKU without a stock item in a warehouse has nothing there, and stock items are never removed (`GLOSSARY.md`); schema-constraint tests may write stock items directly, valid and invalid (`CLAUDE.md` §8) (#39) | Project owner |
 
 ---
 
