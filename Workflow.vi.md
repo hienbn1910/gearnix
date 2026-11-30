@@ -151,7 +151,8 @@ hoạt động mà không cần cấu hình cross-site. Khi dev, proxy của Vit
 Ordering ──► Catalog     (giá, thông tin SKU)
 Ordering ──► Inventory   (giữ / trả / xuất hàng)
 Payment  ──► Ordering    (đánh dấu đơn đã thanh toán)
-Inventory ─► Catalog     (chỉ khóa ngoại trong database: stock item tham chiếu SKU)
+Catalog  ──► Inventory   (trạng thái tồn kho cho trang sản phẩm, W2-06)
+Inventory ─► Catalog     (chỉ khóa ngoại trong database: stock item tham chiếu SKU; không bao giờ gọi service, ADR 0010)
 ```
 
 - **Không có phụ thuộc vòng.** Inventory không bao giờ phụ thuộc Ordering; nó chỉ lưu tham chiếu (`ReferenceType`, `ReferenceId`).
@@ -260,6 +261,9 @@ Mục catalog không bao giờ bị xóa; chỉ bị tắt bằng `IsActive`.
 | CreatedAt | timestamptz | |
 
 - Index: `(SkuId, WarehouseId, CreatedAt, Id)`.
+- Ràng buộc: `CHECK (QuantityDelta <> 0)`, `CHECK (OnHandAfter >= 0)`, `CHECK (Type IN ('Receipt','Shipment','Adjustment'))`;
+  khóa ngoại `(SkuId, WarehouseId)` → `stock_items (SkuId, WarehouseId)`. Không có `UpdatedAt`: dòng không bao giờ đổi.
+- **Chỉ được thêm, do database bảo đảm:** một trigger từ chối mọi `UPDATE` và `DELETE` trên bảng này.
 - **Bất biến:** với mỗi dòng tồn kho, `SUM(QuantityDelta) == OnHand`.
 - Giữ hàng **không** tạo dòng biến động: nó thay đổi `Reserved`, không thay đổi `OnHand`.
 
@@ -632,7 +636,8 @@ Các mã lỗi nghiệp vụ: `out_of_stock`, `invalid_status`, `too_many_pendin
 tồn tại, sai mật khẩu và tài khoản bị khóa trả lời giống hệt nhau), `csrf_header_missing` (403, §11.5),
 `sku_code_taken` (409), `slug_conflict` (409, hai mục cùng tên được tạo cùng lúc),
 `category_not_found` (400, danh mục trong body không tồn tại), `invalid_category_parent` (400, vi phạm quy tắc danh mục
-tối đa hai cấp), `warehouse_code_taken` (409, mã kho đã tồn tại).
+tối đa hai cấp), `warehouse_code_taken` (409, mã kho đã tồn tại), `warehouse_not_found` (400, kho trong body không tồn tại),
+`sku_not_found` (400, có SKU trong body không tồn tại).
 
 **Định dạng phản hồi**
 
@@ -950,7 +955,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 - [x] **W2-01** (#35) Kho (admin).
 - [x] **W2-02** (#39) Bảng `stock_items` với ràng buộc CHECK và unique index.
-- [ ] ⭐ **W2-03** Nhập kho, ghi biến động trong cùng transaction; mở rộng seed để tạo tồn kho ban đầu qua service này.
+- [ ] ⭐ **W2-03** (#42) Nhập kho, ghi biến động trong cùng transaction; mở rộng seed để tạo tồn kho ban đầu qua service này.
 - [ ] **W2-04** Điều chỉnh tồn kho (chỉ Admin, bắt buộc lý do, không giảm xuống dưới `Reserved`).
 - [ ] **W2-05** Tổng quan tồn kho và truy vấn sổ biến động (phân trang keyset).
 - [ ] **W2-06** Endpoint trạng thái hàng (`InStock` / `LowStock` / `OutOfStock`) và hiển thị ở trang chi tiết sản phẩm.
@@ -1056,6 +1061,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 7. `0007-single-instance-deployment-and-backups.md`
 8. `0008-github-issues-and-agent-skills-workflow.md`
 9. `0009-one-origin-for-frontends-and-api.md` — storefront, admin app (`/admin/`) và API (`/api/`) chung một origin; không dùng CORS
+10. `0010-inventory-does-not-call-catalog.md` — chỉ Catalog → Inventory; SKU có tồn tại hay không do khóa ngoại kiểm tra
 
 (Issue, ADR và glossary viết bằng tiếng Anh để AI đọc thống nhất; có thể bình luận thêm bằng tiếng Việt nếu cần.)
 
@@ -1094,6 +1100,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-29 | W5-01 có thêm phần làm đẹp nhẹ cho cả hai app (bố cục, khoảng cách, màu nhấn, ô ảnh giữ chỗ, banner trang chủ); giao diện giữ đơn giản đến lúc đó, ảnh sản phẩm vẫn nằm ngoài phạm vi (#30) | Chủ dự án |
 | 2026-11-29 | Kho (W2-01): mã lỗi `warehouse_code_taken` (§9); W2-01 seed ba kho (§13.4); mã kho không đổi sau khi tạo, kho ngừng hoạt động không nhận giữ hàng mới và không tính vào trạng thái tồn kho nhưng vẫn cho nhập hàng, điều chỉnh và giao hàng (`GLOSSARY.md`) (#35) | Chủ dự án |
 | 2026-11-30 | Stock item (W2-02): Inventory → Catalog chỉ phụ thuộc ở mức database, là khóa ngoại từ stock item sang SKU (§5.3); SKU chưa có stock item ở một kho nghĩa là kho đó không có hàng, và stock item không bao giờ bị xóa (`GLOSSARY.md`); test ràng buộc database được ghi thẳng stock item, cả hợp lệ lẫn sai (`CLAUDE.md` §8) (#39) | Chủ dự án |
+| 2026-11-30 | Nhập kho (W2-03): Inventory không bao giờ gọi Catalog, SKU có tồn tại hay không do khóa ngoại kiểm tra (ADR 0010, §5.3, §17); ràng buộc của stock movement và trigger chỉ cho thêm (§6.2); mã lỗi `warehouse_not_found`, `sku_not_found` (§9); không có bảng phiếu nhập, receipt id là `ReferenceId` của các movement; phiếu nhập không có idempotency (giới hạn đã biết); ngoại lệ test ràng buộc áp dụng cả cho stock movement (`CLAUDE.md` §8) (#42) | Chủ dự án |
 
 ---
 
