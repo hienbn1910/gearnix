@@ -9,7 +9,7 @@ namespace Gearnix.Api.IntegrationTests.Inventory;
 /// <summary>
 /// The database's last line of defense for stock items (Workflow.md §6.2): it must refuse impossible rows even if
 /// application code had a bug. Application code never relies on these constraints, so the only way to prove them is
-/// to write invalid stock items on purpose, directly in SQL (the one exception to CLAUDE.md invariant 10).
+/// to write stock items directly in SQL, valid and invalid (the one exception to CLAUDE.md invariant 10).
 /// Each test uses a database of its own, so these rows never reach the shared database, where later tests count stock.
 /// </summary>
 public sealed class StockItemConstraintsTests(PostgresFixture postgres)

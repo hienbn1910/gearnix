@@ -1093,7 +1093,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-29 | Dựng frontend (W1-09): hai app và API chung một origin, admin app ở `/admin/` (ADR 0009, thêm vào §17); commit file kiểu API sinh tự động; hai app độc lập, không có package dùng chung; không cài skill thiết kế Hallmark, thay bằng checklist thiết kế ngắn tự viết; chia W1-09 thành các issue con #28–#30 (#27); ghim TypeScript 5.9 vì openapi-typescript chưa hỗ trợ TypeScript 7, React Router v8 ở chế độ declarative, và oxlint (linter của template Vite) thay cho ESLint (#28) | Chủ dự án |
 | 2026-11-29 | W5-01 có thêm phần làm đẹp nhẹ cho cả hai app (bố cục, khoảng cách, màu nhấn, ô ảnh giữ chỗ, banner trang chủ); giao diện giữ đơn giản đến lúc đó, ảnh sản phẩm vẫn nằm ngoài phạm vi (#30) | Chủ dự án |
 | 2026-11-29 | Kho (W2-01): mã lỗi `warehouse_code_taken` (§9); W2-01 seed ba kho (§13.4); mã kho không đổi sau khi tạo, kho ngừng hoạt động không nhận giữ hàng mới và không tính vào trạng thái tồn kho nhưng vẫn cho nhập hàng, điều chỉnh và giao hàng (`GLOSSARY.md`) (#35) | Chủ dự án |
-| 2026-11-30 | Stock item (W2-02): Inventory → Catalog chỉ phụ thuộc ở mức database, là khóa ngoại từ stock item sang SKU (§5.3); SKU chưa có stock item ở một kho nghĩa là kho đó không có hàng, và stock item không bao giờ bị xóa (`GLOSSARY.md`); test ràng buộc database được ghi thẳng stock item sai (`CLAUDE.md` §8) (#39) | Chủ dự án |
+| 2026-11-30 | Stock item (W2-02): Inventory → Catalog chỉ phụ thuộc ở mức database, là khóa ngoại từ stock item sang SKU (§5.3); SKU chưa có stock item ở một kho nghĩa là kho đó không có hàng, và stock item không bao giờ bị xóa (`GLOSSARY.md`); test ràng buộc database được ghi thẳng stock item, cả hợp lệ lẫn sai (`CLAUDE.md` §8) (#39) | Chủ dự án |
 
 ---
 
