@@ -22,9 +22,9 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
     {
         var db = await StockDatabase.CreateAsync(postgres);
 
-        await db.InsertStockItemAsync(db.SkuId, db.WarehouseId, onHand, reserved);
+        await db.InsertStockItemAsync(onHand, reserved);
 
-        Assert.Equal((onHand, reserved), await db.ReadQuantitiesAsync(db.SkuId, db.WarehouseId));
+        Assert.Equal((onHand, reserved), await db.ReadQuantitiesAsync());
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
     {
         var db = await StockDatabase.CreateAsync(postgres);
 
-        var error = await RejectedAsync(() => db.InsertStockItemAsync(db.SkuId, db.WarehouseId, -1, 0));
+        var error = await RejectedAsync(() => db.InsertStockItemAsync(-1, 0));
 
         Assert.Equal((CheckViolation, "ck_stock_items_on_hand_non_negative"), (error.SqlState, error.ConstraintName));
     }
@@ -42,7 +42,7 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
     {
         var db = await StockDatabase.CreateAsync(postgres);
 
-        var error = await RejectedAsync(() => db.InsertStockItemAsync(db.SkuId, db.WarehouseId, 5, -1));
+        var error = await RejectedAsync(() => db.InsertStockItemAsync(5, -1));
 
         Assert.Equal((CheckViolation, "ck_stock_items_reserved_non_negative"), (error.SqlState, error.ConstraintName));
     }
@@ -52,7 +52,7 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
     {
         var db = await StockDatabase.CreateAsync(postgres);
 
-        var error = await RejectedAsync(() => db.InsertStockItemAsync(db.SkuId, db.WarehouseId, 3, 4));
+        var error = await RejectedAsync(() => db.InsertStockItemAsync(3, 4));
 
         Assert.Equal((CheckViolation, "ck_stock_items_reserved_within_on_hand"), (error.SqlState, error.ConstraintName));
     }
@@ -61,7 +61,7 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
     public async Task Update_OnHandBelowReserved_IsRejectedAndLeavesTheRowUnchanged()
     {
         var db = await StockDatabase.CreateAsync(postgres);
-        await db.InsertStockItemAsync(db.SkuId, db.WarehouseId, 10, 4);
+        await db.InsertStockItemAsync(10, 4);
 
         // e.g. a buggy negative adjustment that skipped its "cannot go below Reserved" check
         var error = await RejectedAsync(() => db.ExecuteAsync(
@@ -69,19 +69,19 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
             ("skuId", db.SkuId), ("warehouseId", db.WarehouseId)));
 
         Assert.Equal((CheckViolation, "ck_stock_items_reserved_within_on_hand"), (error.SqlState, error.ConstraintName));
-        Assert.Equal((10, 4), await db.ReadQuantitiesAsync(db.SkuId, db.WarehouseId));
+        Assert.Equal((10, 4), await db.ReadQuantitiesAsync());
     }
 
     [Fact]
     public async Task Insert_SecondStockItemForTheSameSkuAndWarehouse_IsRejectedByTheUniqueIndex()
     {
         var db = await StockDatabase.CreateAsync(postgres);
-        await db.InsertStockItemAsync(db.SkuId, db.WarehouseId, 5, 0);
+        await db.InsertStockItemAsync(5, 0);
 
-        var error = await RejectedAsync(() => db.InsertStockItemAsync(db.SkuId, db.WarehouseId, 3, 0));
+        var error = await RejectedAsync(() => db.InsertStockItemAsync(3, 0));
 
         Assert.Equal((UniqueViolation, "ix_stock_items_sku_id_warehouse_id"), (error.SqlState, error.ConstraintName));
-        Assert.Equal((5, 0), await db.ReadQuantitiesAsync(db.SkuId, db.WarehouseId));
+        Assert.Equal((5, 0), await db.ReadQuantitiesAsync());
     }
 
     [Fact]
@@ -109,7 +109,7 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
     public async Task Delete_SkuWithAStockItem_IsRejectedByTheSkuForeignKey()
     {
         var db = await StockDatabase.CreateAsync(postgres);
-        await db.InsertStockItemAsync(db.SkuId, db.WarehouseId, 0, 0);
+        await db.InsertStockItemAsync(0, 0);
 
         // The app never deletes SKUs; this proves an empty stock item still protects its SKU.
         var error = await RejectedAsync(() => db.ExecuteAsync("DELETE FROM skus WHERE id = @id", ("id", db.SkuId)));
@@ -121,7 +121,7 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
     public async Task Delete_WarehouseWithAStockItem_IsRejectedByTheWarehouseForeignKey()
     {
         var db = await StockDatabase.CreateAsync(postgres);
-        await db.InsertStockItemAsync(db.SkuId, db.WarehouseId, 0, 0);
+        await db.InsertStockItemAsync(0, 0);
 
         var error = await RejectedAsync(() =>
             db.ExecuteAsync("DELETE FROM warehouses WHERE id = @id", ("id", db.WarehouseId)));
@@ -166,9 +166,13 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
             return new StockDatabase(connectionString, sku.Id, warehouse.Id);
         }
 
+        /// <summary>Writes a stock item for this database's SKU and warehouse.</summary>
+        public Task InsertStockItemAsync(int onHand, int reserved) =>
+            InsertStockItemAsync(SkuId, WarehouseId, onHand, reserved);
+
         public async Task InsertStockItemAsync(Guid skuId, Guid warehouseId, int onHand, int reserved)
         {
-            var now = DateTimeOffset.UtcNow;
+            var now = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero); // no assertion reads it
             await ExecuteAsync(
                 """
                 INSERT INTO stock_items (id, sku_id, warehouse_id, on_hand, reserved, created_at, updated_at)
@@ -178,14 +182,14 @@ public sealed class StockItemConstraintsTests(PostgresFixture postgres)
                 ("onHand", onHand), ("reserved", reserved), ("now", now));
         }
 
-        public async Task<(int OnHand, int Reserved)> ReadQuantitiesAsync(Guid skuId, Guid warehouseId)
+        public async Task<(int OnHand, int Reserved)> ReadQuantitiesAsync()
         {
             await using var connection = await OpenAsync();
             await using var command = new NpgsqlCommand(
                 "SELECT on_hand, reserved FROM stock_items WHERE sku_id = @skuId AND warehouse_id = @warehouseId",
                 connection);
-            command.Parameters.AddWithValue("skuId", skuId);
-            command.Parameters.AddWithValue("warehouseId", warehouseId);
+            command.Parameters.AddWithValue("skuId", SkuId);
+            command.Parameters.AddWithValue("warehouseId", WarehouseId);
             await using var reader = await command.ExecuteReaderAsync(Token);
             Assert.True(await reader.ReadAsync(Token));
             return (reader.GetInt32(0), reader.GetInt32(1));

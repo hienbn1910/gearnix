@@ -13,13 +13,13 @@ namespace Gearnix.Api.Data.Configurations;
 public sealed class StockItemConfiguration : IEntityTypeConfiguration<StockItem>
 {
     /// <summary>One stock item per SKU and warehouse; it also serves lookups by SKU (reservation, stock status).</summary>
-    public const string SkuWarehouseUniqueIndex = "ix_stock_items_sku_id_warehouse_id";
+    private const string SkuWarehouseUniqueIndex = "ix_stock_items_sku_id_warehouse_id";
 
-    public const string OnHandNonNegativeCheck = "ck_stock_items_on_hand_non_negative";
-    public const string ReservedNonNegativeCheck = "ck_stock_items_reserved_non_negative";
+    private const string OnHandNonNegativeCheck = "ck_stock_items_on_hand_non_negative";
+    private const string ReservedNonNegativeCheck = "ck_stock_items_reserved_non_negative";
 
     /// <summary>The core promise: never more units promised to orders than are on hand.</summary>
-    public const string ReservedWithinOnHandCheck = "ck_stock_items_reserved_within_on_hand";
+    private const string ReservedWithinOnHandCheck = "ck_stock_items_reserved_within_on_hand";
 
     public void Configure(EntityTypeBuilder<StockItem> stockItem)
     {
@@ -36,7 +36,9 @@ public sealed class StockItemConfiguration : IEntityTypeConfiguration<StockItem>
         // Database-level only: no navigation properties across modules (Rule.md §2). Inventory → Catalog exists as
         // this foreign key and nothing more (Workflow.md §5.3). SKUs and warehouses are never deleted; Restrict
         // makes sure a stock item, even an empty one, never loses its subject.
-        stockItem.HasOne<Sku>().WithMany().HasForeignKey(s => s.SkuId).OnDelete(DeleteBehavior.Restrict);
-        stockItem.HasOne<Warehouse>().WithMany().HasForeignKey(s => s.WarehouseId).OnDelete(DeleteBehavior.Restrict);
+        stockItem.HasOne<Sku>().WithMany().HasForeignKey(s => s.SkuId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_items_skus_sku_id");
+        stockItem.HasOne<Warehouse>().WithMany().HasForeignKey(s => s.WarehouseId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_items_warehouses_warehouse_id");
     }
 }
