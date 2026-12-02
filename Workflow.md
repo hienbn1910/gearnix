@@ -638,7 +638,8 @@ wrong password and locked account all look the same), `csrf_header_missing` (403
 `sku_code_taken` (409), `slug_conflict` (409, two items with the same name created at the same moment),
 `category_not_found` (400, the category in the request body does not exist), `invalid_category_parent` (400, breaks the
 two-level category rule), `warehouse_code_taken` (409, the warehouse code already exists), `warehouse_not_found` (400, the
-warehouse in the request body does not exist), `sku_not_found` (400, a SKU in the request body does not exist).
+warehouse in the request body does not exist), `sku_not_found` (400, a SKU in the request body does not exist), `stock_item_not_found` (400, an adjustment for a SKU and
+warehouse that have no stock item).
 
 **Response shapes**
 
@@ -1100,6 +1101,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-29 | Warehouses (W2-01): error code `warehouse_code_taken` (§9); W2-01 seeds the three warehouses (§13.4); the warehouse code never changes after creation, and an inactive warehouse takes no new reservations and does not count toward stock status but still allows receipts, adjustments and shipping (`GLOSSARY.md`) (#35) | Project owner |
 | 2026-11-30 | Stock items (W2-02): Inventory → Catalog dependency at the database level only, a foreign key from stock items to SKUs (§5.3); a SKU without a stock item in a warehouse has nothing there, and stock items are never removed (`GLOSSARY.md`); schema-constraint tests may write stock items directly, valid and invalid (`CLAUDE.md` §8) (#39) | Project owner |
 | 2026-11-30 | Goods receipt (W2-03): Inventory never calls Catalog, a SKU's existence is checked by the foreign key (ADR 0010, §5.3, §17); stock movement constraints and an append-only trigger (§6.2); error codes `warehouse_not_found`, `sku_not_found` (§9); no goods receipts table, the receipt id is the movements' `ReferenceId`; no idempotency for goods receipts (known limitation); the constraint-test exception covers stock movements (`CLAUDE.md` §8); ADR 0002 written (append-only ledger, also blocks `TRUNCATE`); seeded in-stock SKUs get 6–40 units per warehouse, not 5–40, so each is above the low-stock threshold (§7.1) (#42) | Project owner |
+| 2026-12-02 | Stock adjustment (W2-04): one stock item per request, sent as a change (not a new total); an adjustment never creates a stock item, error code `stock_item_not_found` (§9); the reason is not logged; tests may set `Reserved` directly until reservations exist (`CLAUDE.md` §8) (#45) | Project owner |
 
 ---
 
