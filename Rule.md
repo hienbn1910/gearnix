@@ -100,6 +100,7 @@ src/
         Dtos/                       # request/response records
         Validators/                 # FluentValidation validators
         Entities/                   # EF Core entities of this module
+    Composition/                    # read-only views built from several modules (ADR 0011)
     Common/                         # errors, auth, logging, shared helpers
     Data/
       AppDbContext.cs
@@ -123,6 +124,9 @@ tests/
 - A module must not use another module's repository or entities directly; call that module's service.
 - No EF navigation properties across modules; reference other modules' data by id only.
 - Put code in `Common/` only when it is used by 2+ modules.
+- **Composition** (ADR 0011): a read-only view that needs several modules' data is built in `Composition/`. It calls only
+  module service interfaces and fetches extra fields once per page, never per row. No transaction, no `DbContext`, no
+  business rules; no module calls it.
 
 ## 3. Database & performance
 

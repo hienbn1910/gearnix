@@ -19,4 +19,4 @@ The storefront shows stock status on the product page (W2-06), so Catalog depend
 
 - **`sku_not_found` does not say which line is wrong.** That is acceptable, because the admin form (W2-07) only offers existing SKUs.
 - **Inventory does not know whether a SKU is active.** Goods receipts for inactive SKUs are allowed. Any rule that needs SKU data, such as "only active SKUs can be reserved", belongs to the caller (Ordering at checkout), which already reads Catalog.
-- **New Inventory features must follow the same rule.** If one ever seems to need Catalog data, the data is passed in by the caller, or the design is revisited here.
+- **New Inventory features must follow the same rule.** If one ever seems to need Catalog data, the data is passed in by the caller, or the design is revisited here. A read-only screen that shows Inventory data with Catalog data, such as the stock overview, is put together outside the modules (ADR 0011).

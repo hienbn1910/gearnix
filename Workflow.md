@@ -140,9 +140,9 @@ without any cross-site configuration. In development, the Vite dev-server proxy 
 
 | Module | Owns | Public service for other modules |
 |---|---|---|
-| **Identity** | Users, roles, sign-in | `ICurrentUser` (id, role) |
-| **Catalog** | Categories, products, SKUs, prices, search | `ICatalogService.GetSkusForCheckoutAsync(ids)` |
-| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync` |
+| **Identity** | Users, roles, sign-in | `ICurrentUser` (id, role); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
+| **Catalog** | Categories, products, SKUs, prices, search | `ICatalogService`: `GetSkusForCheckoutAsync(ids)`, `GetSkuSummariesAsync(ids)` (W2-05) |
+| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
 | **Ordering** | Carts, orders, order lines, order status machine | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
 | **Payment** | Payments, webhook handling, mock gateway | — |
 
@@ -153,10 +153,14 @@ Ordering ──► Catalog     (prices, SKU data)
 Ordering ──► Inventory   (reserve / release / ship)
 Payment  ──► Ordering    (mark order paid)
 Catalog  ──► Inventory   (stock status for the product page, W2-06)
+Composition ─► Inventory, Catalog, Identity   (read-only admin views, ADR 0011)
 Inventory ─► Catalog     (database foreign key only: stock items reference SKUs; never a service call, ADR 0010)
 ```
 
 - **No cycles.** Inventory never depends on Ordering; it stores only a reference (`ReferenceType`, `ReferenceId`).
+- **Composition** (`src/Api/Composition/`, ADR 0011) builds read-only views that need several modules' data, such as the
+  stock overview and the stock ledger. It calls only module service interfaces, fetches extra fields once per page, and
+  has no transaction, no `DbContext` and no business rules. No module calls it.
 - Modules call each other only through the public service interfaces above (`Rule.md` §2).
 - **Transactions may span modules.** Because all modules share one `AppDbContext`, a service can open a transaction
   and call another module's service inside it — for example, Ordering creates the order while Inventory reserves
@@ -603,10 +607,10 @@ category tree is small, created by hand and needed whole for the storefront menu
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Invalidates the catalog cache |
 | GET/POST/PUT | `/admin/warehouses[...]` | Admin (GET also WarehouseStaff) | |
-| GET | `/admin/stock` | WarehouseStaff, Admin | Filter by warehouse, SKU, low stock |
+| GET | `/admin/stock` | WarehouseStaff, Admin | Stock overview, page-based; filter by warehouse, SKU, low-stock items; order `Available` ascending (ADR 0011) |
 | POST | `/admin/stock/receipts` | WarehouseStaff, Admin | |
 | POST | `/admin/stock/adjustments` | Admin | Reason required |
-| GET | `/admin/stock/movements` | WarehouseStaff, Admin | Keyset pagination (`cursor`) |
+| GET | `/admin/stock/movements` | WarehouseStaff, Admin | Stock ledger of one stock item (`skuId` and `warehouseId` required), newest first; keyset pagination (`cursor`) |
 | GET | `/admin/orders` | WarehouseStaff, Admin | Filter by status |
 | POST | `/admin/orders/{id}/ship` | WarehouseStaff | `Paid` only; not Admin (separation of duties, §3) |
 | POST | `/admin/orders/{id}/complete` | WarehouseStaff | `Shipped` only; not Admin (§3) |
@@ -959,7 +963,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] ⭐ **W2-03** (#42) Goods receipt with stock movements in the same transaction; extend the seed to create initial stock
   through this service.
 - [x] **W2-04** (#45) Stock adjustment (Admin only, reason required, cannot go below `Reserved`).
-- [ ] **W2-05** Stock overview and ledger query (keyset pagination).
+- [ ] **W2-05** (#48) Stock overview and ledger query (keyset pagination).
 - [ ] **W2-06** Stock status endpoint (`InStock` / `LowStock` / `OutOfStock`) and its display on the product detail page.
 - [ ] **W2-07** Admin UI: warehouses, stock overview, goods receipt form, adjustment form, ledger page.
 
@@ -1064,6 +1068,7 @@ ADRs to write (no later than when the related task is done):
 8. `0008-github-issues-and-agent-skills-workflow.md`
 9. `0009-one-origin-for-frontends-and-api.md` — the storefront, the admin app (`/admin/`) and the API (`/api/`) on one origin; no CORS
 10. `0010-inventory-does-not-call-catalog.md` — Catalog → Inventory only; a SKU's existence is checked by a foreign key
+11. `0011-cross-module-read-views-composed-outside-modules.md` — read-only admin views that need several modules' data are composed in `src/Api/Composition/`
 
 ---
 
@@ -1102,6 +1107,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-30 | Stock items (W2-02): Inventory → Catalog dependency at the database level only, a foreign key from stock items to SKUs (§5.3); a SKU without a stock item in a warehouse has nothing there, and stock items are never removed (`GLOSSARY.md`); schema-constraint tests may write stock items directly, valid and invalid (`CLAUDE.md` §8) (#39) | Project owner |
 | 2026-11-30 | Goods receipt (W2-03): Inventory never calls Catalog, a SKU's existence is checked by the foreign key (ADR 0010, §5.3, §17); stock movement constraints and an append-only trigger (§6.2); error codes `warehouse_not_found`, `sku_not_found` (§9); no goods receipts table, the receipt id is the movements' `ReferenceId`; no idempotency for goods receipts (known limitation); the constraint-test exception covers stock movements (`CLAUDE.md` §8); ADR 0002 written (append-only ledger, also blocks `TRUNCATE`); seeded in-stock SKUs get 6–40 units per warehouse, not 5–40, so each is above the low-stock threshold (§7.1) (#42) | Project owner |
 | 2026-12-02 | Stock adjustment (W2-04): one stock item per request, sent as a change (not a new total); an adjustment never creates a stock item, error code `stock_item_not_found` (§9); the reason is not logged; Adjustment sharpened (`GLOSSARY.md`); tests may set `Reserved` directly until reservations exist (`CLAUDE.md` §8) (#45) | Project owner |
+| 2026-12-02 | Stock overview and ledger (W2-05): read-only views that need several modules' data are composed in `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); first public module services `IInventoryService`, `ICatalogService`, `IIdentityService` methods (§5.2); the ledger always reads one stock item, newest first, with an opaque cursor; the overview is page-based, ordered by `Available` ascending, with a low-stock filter (`Available ≤ 5`, 0 included); Low-stock item and Stock overview added to `GLOSSARY.md`; `CLAUDE.md` §9 seed line updated (#48) | Project owner |
 
 ---
 
