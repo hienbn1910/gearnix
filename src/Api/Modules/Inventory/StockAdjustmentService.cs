@@ -29,11 +29,11 @@ public sealed class StockAdjustmentService(
             request.SkuId, request.WarehouseId, request.QuantityDelta, UtcClock.UtcNow(timeProvider), cancellationToken);
         if (onHandAfter is null)
         {
-            // Nothing changed. Only now find out why, to choose the error; the answer is not used to decide anything.
+            // Nothing changed. Only now find out why, to choose the error: the answer decides nothing about stock.
+            // The UPDATE raised no error, so the transaction is still usable for this read.
+            var exists = await stock.StockItemExistsAsync(request.SkuId, request.WarehouseId, cancellationToken);
             await transaction.RollbackAsync(CancellationToken.None);
-            return await stock.StockItemExistsAsync(request.SkuId, request.WarehouseId, cancellationToken)
-                ? InventoryErrors.AdjustmentBelowReserved
-                : InventoryErrors.StockItemNotFound;
+            return exists ? InventoryErrors.AdjustmentBelowReserved : InventoryErrors.StockItemNotFound;
         }
 
         // Taken after the update locked the row, so ledger order matches OnHandAfter order (as for goods receipts).

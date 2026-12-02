@@ -38,10 +38,11 @@ public sealed class AdminStockAdjustmentsTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Adjust_NegativeWithinStock_Returns201WithTheLowerOnHand()
+    public async Task Adjust_NegativeWithinStock_Returns201AndWritesOneAdjustmentMovement()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
-        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var adminId = Guid.CreateVersion7();
+        using var admin = factory.CreateApiClientAs(adminId, "Admin");
         var (warehouseId, skus) = await AdminStockReceiptsTests.NewStockAsync(admin, skuCount: 1);
         await InventoryApi.ReceiveAsync(admin, warehouseId, (skus[0], 5));
 
@@ -49,6 +50,10 @@ public sealed class AdminStockAdjustmentsTests(PostgresFixture postgres)
 
         Assert.Equal((-2, 3), (body.QuantityDelta, body.OnHandAfter));
         Assert.Equal(3, await Ledger.ReadOnHandAsync(skus[0], warehouseId));
+        var movements = await Ledger.ReadMovementsAsync(skus[0], warehouseId);
+        Assert.Equal(2, movements.Count);
+        Assert.Equal(new MovementRow("Adjustment", -2, 3, null, null, adminId), movements[^1]);
+        Assert.Equal("Damaged", await Ledger.ReadReasonAsync(body.MovementId));
         Assert.Empty(await Ledger.FindLedgerMismatchesAsync([warehouseId]));
     }
 
@@ -127,7 +132,7 @@ public sealed class AdminStockAdjustmentsTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task Adjust_ReasonOver500Characters_Returns400ValidationFailed()
+    public async Task Adjust_ReasonOver500Characters_Returns400ValidationFailedOnReason()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
@@ -136,6 +141,7 @@ public sealed class AdminStockAdjustmentsTests(PostgresFixture postgres)
             admin, Guid.CreateVersion7(), Guid.CreateVersion7(), -1, new string('x', 501)));
 
         Assert.Equal((HttpStatusCode.BadRequest, "validation_failed"), (problem.Status, problem.Code));
+        Assert.True(problem.Body.GetProperty("errors").TryGetProperty("reason", out _), problem.RawBody);
     }
 
     [Fact]
