@@ -71,7 +71,7 @@ function ProductDetails({ product }: { product: Product }) {
           <p className="text-2xl font-bold text-primary" aria-live="polite">
             {formatVnd(selectedSku.price)}
           </p>
-          <SkuStockStatus slug={product.slug} skuId={selectedSku.id} />
+          <SelectedSkuStockStatus slug={product.slug} skuId={selectedSku.id} />
 
           <fieldset className="mt-4">
             <legend className="font-medium">Phiên bản</legend>
@@ -145,14 +145,16 @@ function ProductDetails({ product }: { product: Product }) {
 
 /**
  * The selected SKU's stock status. A request of its own (Workflow.md §12.1), so the product shows at once and a
- * slow or failed stock request never blocks the page. Treated as fresh for 10 seconds, the server's cache time.
+ * slow or failed stock request never blocks the page. Reused for 10 seconds, then fetched again when needed, and
+ * also when the customer comes back to the tab (the server adds its own ≤ 10 s cache in W4-06).
  */
-function SkuStockStatus({ slug, skuId }: { slug: string; skuId: string }) {
+function SelectedSkuStockStatus({ slug, skuId }: { slug: string; skuId: string }) {
   const stockStatus = useQuery({
     queryKey: ['stock-status', slug],
     queryFn: ({ signal }) =>
       apiFetch<ProductStockStatus>(`/api/products/${encodeURIComponent(slug)}/stock-status`, { signal }),
     staleTime: 10_000,
+    refetchOnWindowFocus: true,
   })
   const status = stockStatus.data?.items.find((item) => item.skuId === skuId)?.status
 
@@ -160,10 +162,13 @@ function SkuStockStatus({ slug, skuId }: { slug: string; skuId: string }) {
     <div className="mt-2" aria-live="polite">
       {stockStatus.isPending ? (
         <p className="text-sm text-muted">Đang kiểm tra tồn kho…</p>
-      ) : status === undefined ? (
-        <p className="text-sm text-muted">Chưa tải được tình trạng hàng</p>
-      ) : (
+      ) : status !== undefined ? (
+        // After a failed refetch the last known status stays on screen: it is at most a few seconds old.
         <StockStatusBadge status={status} />
+      ) : (
+        // A failed first request. (A SKU missing from a successful answer cannot happen: both lists come from the
+        // same visible-product rule; it would show the same message rather than a wrong status.)
+        <p className="text-sm text-muted">Chưa tải được tình trạng hàng</p>
       )}
     </div>
   )

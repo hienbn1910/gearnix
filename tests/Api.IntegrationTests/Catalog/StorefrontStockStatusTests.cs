@@ -16,7 +16,7 @@ namespace Gearnix.Api.IntegrationTests.Catalog;
 public sealed class StorefrontStockStatusTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task StockStatus_CountsEveryActiveWarehouse_ListsActiveSkusCheapestFirst_AndShowsNoQuantity()
+    public async Task StockStatus_StockInTwoActiveWarehouses_ReturnsTotalStatusPerActiveSkuWithoutQuantities()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
@@ -41,7 +41,7 @@ public sealed class StorefrontStockStatusTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task StockStatus_InactiveWarehouse_DoesNotCount()
+    public async Task StockStatus_WarehouseDeactivated_IgnoresItsUnits()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
@@ -63,7 +63,7 @@ public sealed class StorefrontStockStatusTests(PostgresFixture postgres)
     [InlineData(1, 0, "LowStock")]
     [InlineData(2, 3, "LowStock")] // 5 in total: the last count that is still low
     [InlineData(3, 3, "InStock")] // 6 in total
-    public async Task StockStatus_UsesTheTotalOverActiveWarehouses(int inFirst, int inSecond, string expected)
+    public async Task StockStatus_TotalAtTheThresholds_ReturnsLowStockUpTo5AndInStockFrom6(int inFirst, int inSecond, string expected)
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
@@ -78,7 +78,7 @@ public sealed class StorefrontStockStatusTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task StockStatus_StockItemAdjustedToZero_IsOutOfStock()
+    public async Task StockStatus_StockItemAdjustedToZero_ReturnsOutOfStock()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
@@ -91,7 +91,7 @@ public sealed class StorefrontStockStatusTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task StockStatus_UsesAvailableNotOnHand()
+    public async Task StockStatus_SomeUnitsReserved_CountsOnlyAvailableUnits()
     {
         // A database of its own: Reserved is set directly, which the shared database must never see.
         var connectionString = await postgres.CreateFreshDatabaseAsync(Token);
@@ -106,7 +106,7 @@ public sealed class StorefrontStockStatusTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task StockStatus_HiddenOrUnknownProduct_Returns404LikeTheProductPage()
+    public async Task StockStatus_HiddenOrUnknownProduct_Returns404()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
