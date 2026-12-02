@@ -7,6 +7,8 @@ public sealed class StockOverviewFilter
 
     public Guid? SkuId { get; init; }
 
-    /// <summary><c>true</c>: only low-stock items (<see cref="StockThresholds.LowStock"/> or fewer available).</summary>
+    /// <summary>
+    /// <c>true</c>: only low-stock items, with <see cref="StockThresholds.LowStockMaxAvailable"/> or fewer available.
+    /// </summary>
     public bool? LowStock { get; init; }
 }

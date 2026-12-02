@@ -4,7 +4,7 @@ status: accepted
 
 # Cross-module read views are composed outside the modules
 
-Some admin screens need data that belongs to several modules. The stock overview (W2-05) shows Inventory's quantities next to Catalog's SKU code and product name. The stock ledger shows the acting user's name, which belongs to Identity. Inventory may not call Catalog (ADR 0010) and no module may read another module's tables (`Rule.md` §2). So these views are put together in `src/Api/Composition/`, which sits outside `Modules/`. A composition service asks one module for a page, then asks the other modules **once for the whole page** for the extra fields by id, and joins the results in memory.
+Some admin screens need data that belongs to several modules. The stock overview (W2-05) shows Inventory's quantities next to Catalog's SKU code and product name. The stock ledger shows the acting user's name, which belongs to Identity. Inventory may not call Catalog (ADR 0010) and no module may read another module's tables (`Rule.md` §2). So these views are put together in `src/Api/Composition/`, which sits outside `Modules/` and holds the views' controller and composition service. The service asks one module for a page, then asks the other modules **once for the whole page** for the extra fields by id, and joins the results in memory.
 
 Composition code is **read-only**. It calls only the modules' public service interfaces (`IInventoryService`, `ICatalogService`, `IIdentityService`). It opens no transaction, holds no `DbContext` and contains no business rules. No module ever calls it.
 

@@ -7,5 +7,5 @@ public static class StockThresholds
     /// The most units available that still count as low. For staff it applies to one stock item (a low-stock item,
     /// 0 included); for customers, W2-06 applies it to a SKU's total over active warehouses (<c>LowStock</c>: 1–5).
     /// </summary>
-    public const int LowStock = 5;
+    public const int LowStockMaxAvailable = 5;
 }

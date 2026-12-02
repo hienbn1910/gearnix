@@ -39,7 +39,18 @@ public sealed class StockViewsService(
     public async Task<KeysetResponse<StockLedgerItem>> GetLedgerAsync(
         StockLedgerQuery query, CancellationToken cancellationToken)
     {
-        var page = await inventory.GetLedgerAsync(query, cancellationToken);
+        // The validator has already required both ids and a decodable cursor (StockLedgerQueryValidator).
+        var skuId = query.SkuId ?? throw new ArgumentException("A SKU is required.", nameof(query));
+        var warehouseId = query.WarehouseId ?? throw new ArgumentException("A warehouse is required.", nameof(query));
+        LedgerCursor? after = null;
+        if (!string.IsNullOrEmpty(query.Cursor))
+        {
+            after = LedgerCursor.TryDecode(query.Cursor, out var cursor)
+                ? cursor
+                : throw new ArgumentException("The cursor cannot be decoded.", nameof(query));
+        }
+
+        var page = await inventory.GetLedgerAsync(skuId, warehouseId, after, query.PageSize, cancellationToken);
         var names = await identity.GetUserNamesAsync(
             page.Items.Select(m => m.CreatedBy).Distinct().ToList(), cancellationToken);
 

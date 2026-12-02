@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 
 using Gearnix.Api.IntegrationTests.Identity;
 using Gearnix.Api.IntegrationTests.Infrastructure;
+using Gearnix.Api.Modules.Inventory.Seeding;
 
 namespace Gearnix.Api.IntegrationTests.Inventory;
 
@@ -49,6 +50,21 @@ public sealed class AdminStockLedgerTests(PostgresFixture postgres)
         var movement = Assert.Single((await InventoryApi.GetLedgerAsync(staff, skus[0], warehouseId)).Items);
 
         Assert.Equal((staffId, "Trần Thị Kho"), (movement.CreatedBy, movement.CreatedByName));
+    }
+
+    [Fact]
+    public async Task Ledger_SeededMovement_HasTheSeedActorAndNoName()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        // The seed records its goods receipts under the seed actor, a fixed id that is not an account.
+        using var seed = factory.CreateApiClientAs(SeedActor.Id, "Admin");
+        var (warehouseId, skus) = await AdminStockReceiptsTests.NewStockAsync(admin, skuCount: 1);
+        await InventoryApi.ReceiveAsync(seed, warehouseId, (skus[0], 10));
+
+        var movement = Assert.Single((await InventoryApi.GetLedgerAsync(admin, skus[0], warehouseId)).Items);
+
+        Assert.Equal((SeedActor.Id, (string?)null), (movement.CreatedBy, movement.CreatedByName));
     }
 
     [Fact]

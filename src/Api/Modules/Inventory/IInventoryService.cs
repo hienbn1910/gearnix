@@ -14,8 +14,10 @@ public interface IInventoryService
         StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken);
 
     /// <summary>
-    /// One page of a stock item's ledger, newest first. The query must already be valid
-    /// (<see cref="Validators.StockLedgerQueryValidator"/>): both ids present and the cursor decodable.
+    /// One page (at most <paramref name="pageSize"/> movements) of a stock item's ledger, newest first, starting after
+    /// <paramref name="after"/>: the decoded <c>nextCursor</c> of the previous page, or <c>null</c> for the first page.
+    /// Unknown ids give an empty page.
     /// </summary>
-    Task<KeysetResponse<StockMovementView>> GetLedgerAsync(StockLedgerQuery query, CancellationToken cancellationToken);
+    Task<KeysetResponse<StockMovementView>> GetLedgerAsync(
+        Guid skuId, Guid warehouseId, LedgerCursor? after, int pageSize, CancellationToken cancellationToken);
 }

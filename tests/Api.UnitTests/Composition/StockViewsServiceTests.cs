@@ -48,7 +48,7 @@ public sealed class StockViewsServiceTests
                 page.Page, page.PageSize, TotalCount: 1));
 
         public Task<KeysetResponse<StockMovementView>> GetLedgerAsync(
-            StockLedgerQuery query, CancellationToken cancellationToken) =>
+            Guid skuId, Guid warehouseId, LedgerCursor? after, int pageSize, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
     }
 
