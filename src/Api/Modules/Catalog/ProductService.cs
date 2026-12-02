@@ -6,6 +6,7 @@ using Gearnix.Api.Common.Time;
 using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Catalog.Dtos;
 using Gearnix.Api.Modules.Catalog.Entities;
+using Gearnix.Api.Modules.Inventory;
 
 using Microsoft.EntityFrameworkCore;
 
@@ -18,6 +19,7 @@ namespace Gearnix.Api.Modules.Catalog;
 public sealed class ProductService(
     ProductRepository products,
     CategoryRepository categories,
+    IInventoryService inventory,
     TimeProvider timeProvider)
 {
     public async Task<PagedResponse<ProductListItem>> ListAsync(
@@ -41,6 +43,22 @@ public sealed class ProductService(
     /// <summary>A product the storefront hides gets the same 404 as one that does not exist.</summary>
     public async Task<Result<StorefrontProduct>> GetVisibleAsync(string slug, CancellationToken cancellationToken) =>
         await products.GetVisibleBySlugAsync(slug, cancellationToken) is { } product ? product : CatalogErrors.NotFound;
+
+    /// <summary>
+    /// The stock status of each active SKU of a visible product. Catalog finds the SKUs, Inventory decides each
+    /// status (Workflow.md §5.3: Catalog → Inventory). Display only: never used to decide a reservation (§11.2).
+    /// </summary>
+    public async Task<Result<ProductStockStatus>> GetVisibleStockStatusAsync(
+        string slug, CancellationToken cancellationToken)
+    {
+        if (await products.GetVisibleActiveSkuIdsAsync(slug, cancellationToken) is not { } skuIds)
+        {
+            return CatalogErrors.NotFound;
+        }
+
+        var statuses = await inventory.GetStockStatusAsync(skuIds, cancellationToken);
+        return new ProductStockStatus(skuIds.Select(id => new SkuStockStatus(id, statuses[id])).ToList());
+    }
 
     public async Task<Result<ProductResponse>> GetAsync(Guid id, CancellationToken cancellationToken) =>
         await products.GetResponseAsync(id, cancellationToken) is { } product ? product : CatalogErrors.NotFound;

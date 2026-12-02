@@ -593,7 +593,7 @@ category tree is small, created by hand and needed whole for the storefront menu
 | GET | `/categories` | Anonymous | Category tree `{ items: [ { id, name, slug, children } ] }`, not paginated; cached |
 | GET | `/products` | Anonymous | Visible products only; `q`, `categoryId`, `brand`, `minPrice`, `maxPrice`, `sort` (`newest`, `priceAsc`, `priceDesc`; `relevance` with `q`), `page`, `pageSize`; cached |
 | GET | `/products/{slug}` | Anonymous | Product and its SKUs; cached 60 s |
-| GET | `/products/{slug}/stock-status` | Anonymous | Stock status per SKU; cached ≤ 10 s |
+| GET | `/products/{slug}/stock-status` | Anonymous | Stock status of each active SKU, no quantities (§7.1); cached ≤ 10 s from W4-06 |
 | GET | `/cart` | Customer | |
 | PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }` |
 | DELETE | `/cart/items/{skuId}` | Customer | |
@@ -964,7 +964,7 @@ Every task follows the full process in `Rule.md` §1.
   through this service.
 - [x] **W2-04** (#45) Stock adjustment (Admin only, reason required, cannot go below `Reserved`).
 - [x] **W2-05** (#48) Stock overview and ledger query (keyset pagination).
-- [ ] **W2-06** Stock status endpoint (`InStock` / `LowStock` / `OutOfStock`) and its display on the product detail page.
+- [ ] **W2-06** (#51) Stock status endpoint (`InStock` / `LowStock` / `OutOfStock`) and its display on the product detail page.
 - [ ] **W2-07** Admin UI: warehouses, stock overview, goods receipt form, adjustment form, ledger page.
 
 ### Week 3 — Cart and Checkout
@@ -987,7 +987,7 @@ Every task follows the full process in `Rule.md` §1.
 - [ ] ⭐ **W4-03** Reservation expiry background job; late payment → `RefundRequired` → `Refunded`; test C4.
 - [ ] **W4-04** Shipment and completion (WarehouseStaff); test C5.
 - [ ] **W4-05** Vietnamese search: normalization, trigram index, filters.
-- [ ] **W4-06** Catalog caching and rate-limiting policies.
+- [ ] **W4-06** Catalog caching (including the stock-status endpoint, ≤ 10 s) and rate-limiting policies.
 - [ ] **W4-07** `LoadTest` environment with 1,000 load-test accounts; k6 scripts L1 and L2 run from a separate machine;
   before/after measurements compared with the §11.1 targets; results written to the README.
 
@@ -1108,6 +1108,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-30 | Goods receipt (W2-03): Inventory never calls Catalog, a SKU's existence is checked by the foreign key (ADR 0010, §5.3, §17); stock movement constraints and an append-only trigger (§6.2); error codes `warehouse_not_found`, `sku_not_found` (§9); no goods receipts table, the receipt id is the movements' `ReferenceId`; no idempotency for goods receipts (known limitation); the constraint-test exception covers stock movements (`CLAUDE.md` §8); ADR 0002 written (append-only ledger, also blocks `TRUNCATE`); seeded in-stock SKUs get 6–40 units per warehouse, not 5–40, so each is above the low-stock threshold (§7.1) (#42) | Project owner |
 | 2026-12-02 | Stock adjustment (W2-04): one stock item per request, sent as a change (not a new total); an adjustment never creates a stock item, error code `stock_item_not_found` (§9); the reason is not logged; Adjustment sharpened (`GLOSSARY.md`); tests may set `Reserved` directly until reservations exist (`CLAUDE.md` §8) (#45) | Project owner |
 | 2026-12-02 | Stock overview and ledger (W2-05): read-only views that need several modules' data are composed in `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); first public module services `IInventoryService`, `ICatalogService`, `IIdentityService` methods (§5.2); the ledger always reads one stock item, newest first, with an opaque cursor; the overview is page-based, ordered by `Available` ascending, with a low-stock filter (`Available ≤ 5`, 0 included); Low-stock item and Stock overview added to `GLOSSARY.md`; `CLAUDE.md` §9 seed line updated (#48) | Project owner |
+| 2026-12-02 | Stock status (W2-06): per SKU, from the units available in all active warehouses together; `OutOfStock` also when no warehouse has the SKU (`GLOSSARY.md`); the endpoint returns no quantities; its ≤ 10 s cache moves to W4-06 with the other catalog caching (§9, §14) (#51) | Project owner |
 
 ---
 

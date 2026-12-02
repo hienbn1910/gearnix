@@ -36,4 +36,17 @@ public sealed class CatalogController(CategoryService categoryService, ProductSe
         var result = await productService.GetVisibleAsync(slug, cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
     }
+
+    /// <summary>
+    /// The stock status of each active SKU, without quantities. A separate request from the product, so the product
+    /// page never waits for stock (Workflow.md §12.1).
+    /// </summary>
+    [HttpGet("products/{slug}/stock-status")]
+    [ProducesResponseType<ProductStockStatus>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> StockStatus(string slug, CancellationToken cancellationToken)
+    {
+        var result = await productService.GetVisibleStockStatusAsync(slug, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
+    }
 }

@@ -12,6 +12,12 @@
   --color-primary-hover: #1e40af;
   --color-danger: #b91c1c;
   --color-danger-surface: #fef2f2;
+  /* Stock status labels; each text colour reaches at least 4.7:1 on its surface (WCAG AA). */
+  --color-success: #15803d;
+  --color-success-surface: #f0fdf4;
+  --color-warning: #b45309;
+  --color-warning-surface: #fffbeb;
+  --color-neutral-surface: #f1f5f9;
   --color-focus: #2563eb;
 
   /* System fonts: nothing is downloaded, and Vietnamese diacritics render well on every platform. */

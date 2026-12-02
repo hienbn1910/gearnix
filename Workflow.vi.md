@@ -592,7 +592,7 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | GET | `/categories` | Anonymous | Cây danh mục `{ items: [ { id, name, slug, children } ] }`, không phân trang; có cache |
 | GET | `/products` | Anonymous | Chỉ sản phẩm hiển thị được; `q`, `categoryId`, `brand`, `minPrice`, `maxPrice`, `sort` (`newest`, `priceAsc`, `priceDesc`; `relevance` khi có `q`), `page`, `pageSize`; có cache |
 | GET | `/products/{slug}` | Anonymous | Sản phẩm và các SKU; cache 60 giây |
-| GET | `/products/{slug}/stock-status` | Anonymous | Trạng thái hàng theo từng SKU; cache ≤ 10 giây |
+| GET | `/products/{slug}/stock-status` | Anonymous | Trạng thái hàng của từng SKU đang bán, không có con số (§7.1); cache ≤ 10 giây từ W4-06 |
 | GET | `/cart` | Customer | |
 | PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }` |
 | DELETE | `/cart/items/{skuId}` | Customer | |
@@ -963,7 +963,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] ⭐ **W2-03** (#42) Nhập kho, ghi biến động trong cùng transaction; mở rộng seed để tạo tồn kho ban đầu qua service này.
 - [x] **W2-04** (#45) Điều chỉnh tồn kho (chỉ Admin, bắt buộc lý do, không giảm xuống dưới `Reserved`).
 - [x] **W2-05** (#48) Tổng quan tồn kho và truy vấn sổ biến động (phân trang keyset).
-- [ ] **W2-06** Endpoint trạng thái hàng (`InStock` / `LowStock` / `OutOfStock`) và hiển thị ở trang chi tiết sản phẩm.
+- [ ] **W2-06** (#51) Endpoint trạng thái hàng (`InStock` / `LowStock` / `OutOfStock`) và hiển thị ở trang chi tiết sản phẩm.
 - [ ] **W2-07** Giao diện admin: kho, tổng quan tồn kho, form nhập kho, form điều chỉnh, trang sổ biến động.
 
 ### Tuần 3 — Giỏ hàng và đặt hàng
@@ -986,7 +986,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [ ] ⭐ **W4-03** Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
 - [ ] **W4-04** Xuất kho và hoàn tất đơn (WarehouseStaff); test C5.
 - [ ] **W4-05** Tìm kiếm tiếng Việt: chuẩn hóa, trigram index, bộ lọc.
-- [ ] **W4-06** Cache catalog và các policy rate limiting.
+- [ ] **W4-06** Cache catalog (gồm cả endpoint trạng thái hàng, ≤ 10 giây) và các policy rate limiting.
 - [ ] **W4-07** Môi trường `LoadTest` với 1.000 tài khoản test tải; chạy script k6 L1 và L2 từ máy khác;
   đo trước/sau và so với mục tiêu ở §11.1; ghi kết quả vào README.
 
@@ -1109,6 +1109,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-30 | Nhập kho (W2-03): Inventory không bao giờ gọi Catalog, SKU có tồn tại hay không do khóa ngoại kiểm tra (ADR 0010, §5.3, §17); ràng buộc của stock movement và trigger chỉ cho thêm (§6.2); mã lỗi `warehouse_not_found`, `sku_not_found` (§9); không có bảng phiếu nhập, receipt id là `ReferenceId` của các movement; phiếu nhập không có idempotency (giới hạn đã biết); ngoại lệ test ràng buộc áp dụng cả cho stock movement (`CLAUDE.md` §8); đã viết ADR 0002 (sổ kho chỉ được thêm, chặn cả `TRUNCATE`); SKU còn hàng khi seed nhận 6–40 đơn vị mỗi kho thay vì 5–40, để luôn trên ngưỡng sắp hết (§7.1) (#42) | Chủ dự án |
 | 2026-12-02 | Điều chỉnh tồn kho (W2-04): mỗi request một stock item, gửi số chênh lệch (không gửi tổng mới); điều chỉnh không bao giờ tạo stock item, mã lỗi `stock_item_not_found` (§9); không log lý do; làm rõ thuật ngữ Adjustment (`GLOSSARY.md`); test được đặt `Reserved` trực tiếp cho tới khi có giữ hàng (`CLAUDE.md` §8) (#45) | Chủ dự án |
 | 2026-12-02 | Tổng quan tồn kho và sổ kho (W2-05): màn hình chỉ đọc cần dữ liệu của nhiều module được ghép trong `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); các hàm đầu tiên của service public `IInventoryService`, `ICatalogService`, `IIdentityService` (§5.2); sổ kho luôn đọc một stock item, mới nhất trước, với cursor mờ; tổng quan phân trang theo số trang, sắp theo `Available` tăng dần, có bộ lọc sắp hết (`Available ≤ 5`, kể cả 0); thêm Low-stock item và Stock overview vào `GLOSSARY.md`; sửa dòng seed trong `CLAUDE.md` §9 (#48) | Chủ dự án |
+| 2026-12-02 | Trạng thái hàng (W2-06): theo từng SKU, từ tổng hàng khả dụng ở các kho đang hoạt động; `OutOfStock` cả khi không kho nào có SKU đó (`GLOSSARY.md`); endpoint không trả con số; cache ≤ 10 giây chuyển sang W4-06 cùng phần cache catalog khác (§9, §14) (#51) | Chủ dự án |
 
 ---
 
