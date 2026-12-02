@@ -14,8 +14,10 @@ namespace Gearnix.Api.Modules.Inventory;
 [Authorize(Policy = Policies.Staff)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public sealed class AdminStockController(GoodsReceiptService goodsReceiptService, ICurrentUser currentUser)
-    : ControllerBase
+public sealed class AdminStockController(
+    GoodsReceiptService goodsReceiptService,
+    StockAdjustmentService stockAdjustmentService,
+    ICurrentUser currentUser) : ControllerBase
 {
     /// <summary>Records a goods receipt. There is no endpoint to fetch one receipt, so the response has no Location.</summary>
     [HttpPost("receipts")]
@@ -24,6 +26,23 @@ public sealed class AdminStockController(GoodsReceiptService goodsReceiptService
     public async Task<IActionResult> Receive(GoodsReceiptRequest request, CancellationToken cancellationToken)
     {
         var result = await goodsReceiptService.ReceiveAsync(request, currentUser.Id, cancellationToken);
+        return result.IsSuccess
+            ? StatusCode(StatusCodes.Status201Created, result.Value)
+            : this.ToProblem(result.Error);
+    }
+
+    /// <summary>
+    /// Records an adjustment. Admin only: Warehouse staff ship goods, so they must not also correct the numbers
+    /// (separation of duties, Workflow.md §3). Policies add up: Staff from the class and Admin here mean Admin.
+    /// </summary>
+    [HttpPost("adjustments")]
+    [Authorize(Policy = Policies.Admin)]
+    [ProducesResponseType<StockAdjustmentResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Adjust(StockAdjustmentRequest request, CancellationToken cancellationToken)
+    {
+        var result = await stockAdjustmentService.AdjustAsync(request, currentUser.Id, cancellationToken);
         return result.IsSuccess
             ? StatusCode(StatusCodes.Status201Created, result.Value)
             : this.ToProblem(result.Error);

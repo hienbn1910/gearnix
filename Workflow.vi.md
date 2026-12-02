@@ -637,7 +637,8 @@ tồn tại, sai mật khẩu và tài khoản bị khóa trả lời giống h�
 `sku_code_taken` (409), `slug_conflict` (409, hai mục cùng tên được tạo cùng lúc),
 `category_not_found` (400, danh mục trong body không tồn tại), `invalid_category_parent` (400, vi phạm quy tắc danh mục
 tối đa hai cấp), `warehouse_code_taken` (409, mã kho đã tồn tại), `warehouse_not_found` (400, kho trong body không tồn tại),
-`sku_not_found` (400, có SKU trong body không tồn tại).
+`sku_not_found` (400, có SKU trong body không tồn tại), `stock_item_not_found` (400, điều chỉnh cho cặp SKU–kho chưa có
+stock item).
 
 **Định dạng phản hồi**
 
@@ -1101,6 +1102,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-29 | Kho (W2-01): mã lỗi `warehouse_code_taken` (§9); W2-01 seed ba kho (§13.4); mã kho không đổi sau khi tạo, kho ngừng hoạt động không nhận giữ hàng mới và không tính vào trạng thái tồn kho nhưng vẫn cho nhập hàng, điều chỉnh và giao hàng (`GLOSSARY.md`) (#35) | Chủ dự án |
 | 2026-11-30 | Stock item (W2-02): Inventory → Catalog chỉ phụ thuộc ở mức database, là khóa ngoại từ stock item sang SKU (§5.3); SKU chưa có stock item ở một kho nghĩa là kho đó không có hàng, và stock item không bao giờ bị xóa (`GLOSSARY.md`); test ràng buộc database được ghi thẳng stock item, cả hợp lệ lẫn sai (`CLAUDE.md` §8) (#39) | Chủ dự án |
 | 2026-11-30 | Nhập kho (W2-03): Inventory không bao giờ gọi Catalog, SKU có tồn tại hay không do khóa ngoại kiểm tra (ADR 0010, §5.3, §17); ràng buộc của stock movement và trigger chỉ cho thêm (§6.2); mã lỗi `warehouse_not_found`, `sku_not_found` (§9); không có bảng phiếu nhập, receipt id là `ReferenceId` của các movement; phiếu nhập không có idempotency (giới hạn đã biết); ngoại lệ test ràng buộc áp dụng cả cho stock movement (`CLAUDE.md` §8); đã viết ADR 0002 (sổ kho chỉ được thêm, chặn cả `TRUNCATE`); SKU còn hàng khi seed nhận 6–40 đơn vị mỗi kho thay vì 5–40, để luôn trên ngưỡng sắp hết (§7.1) (#42) | Chủ dự án |
+| 2026-12-02 | Điều chỉnh tồn kho (W2-04): mỗi request một stock item, gửi số chênh lệch (không gửi tổng mới); điều chỉnh không bao giờ tạo stock item, mã lỗi `stock_item_not_found` (§9); không log lý do; làm rõ thuật ngữ Adjustment (`GLOSSARY.md`); test được đặt `Reserved` trực tiếp cho tới khi có giữ hàng (`CLAUDE.md` §8) (#45) | Chủ dự án |
 
 ---
 

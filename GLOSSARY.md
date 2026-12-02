@@ -38,7 +38,7 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **Stock ledger** | The append-only list of stock movements; its sum always equals `OnHand`. A movement is never changed or removed: a mistake is corrected by a new movement (an adjustment) | history, log |
 | **Goods receipt** | Adding received units to **one** warehouse: one or more receipt lines, recorded together and identified by a receipt id. Creates one `Receipt` movement per line. Sending the same receipt twice adds the units twice | import |
 | **Receipt line** | One SKU and the quantity of it received in a goods receipt. A SKU appears at most once per receipt | |
-| **Adjustment** | An Admin correction of `OnHand` with a reason | |
+| **Adjustment** | An Admin correction of one existing stock item's `OnHand` by a positive or negative quantity, with a required reason (e.g. a stock count or damage). It never takes `OnHand` below `Reserved`. Units that never arrived through a goods receipt are not added by an adjustment | correction, edit |
 
 ## Ordering & payment
 

@@ -42,6 +42,11 @@ internal static class InventoryApi
             ?? throw new InvalidOperationException("Empty receipt body.");
     }
 
+    public static Task<HttpResponseMessage> PostAdjustmentAsync(
+        HttpClient client, Guid skuId, Guid warehouseId, int quantityDelta, string reason = "Stock count") =>
+        client.PostAsJsonAsync("/api/admin/stock/adjustments",
+            new { skuId, warehouseId, quantityDelta, reason }, Token);
+
     public static async Task<WarehouseBody> GetWarehouseAsync(HttpClient client, Guid id) =>
         await client.GetFromJsonAsync<WarehouseBody>($"/api/admin/warehouses/{id}", Token)
         ?? throw new InvalidOperationException("Empty warehouse body.");
@@ -53,3 +58,12 @@ internal sealed record WarehouseBody(
 internal sealed record ReceiptBody(Guid ReceiptId, Guid WarehouseId, DateTimeOffset CreatedAt, List<ReceiptLineBody> Lines);
 
 internal sealed record ReceiptLineBody(Guid SkuId, int Quantity, int OnHandAfter);
+
+internal sealed record AdjustmentBody(
+    Guid MovementId,
+    Guid SkuId,
+    Guid WarehouseId,
+    int QuantityDelta,
+    int OnHandAfter,
+    string Reason,
+    DateTimeOffset CreatedAt);
