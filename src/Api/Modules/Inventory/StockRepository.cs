@@ -74,6 +74,19 @@ public sealed class StockRepository(AppDbContext dbContext)
         .ToHashSet();
 
     /// <summary>
+    /// Units available (OnHand − Reserved) per SKU over stock items in <b>active</b> warehouses only, in one grouped
+    /// query. SKUs with no such stock item are missing from the result.
+    /// </summary>
+    public async Task<Dictionary<Guid, int>> GetAvailableInActiveWarehousesAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
+        await dbContext.StockItems.AsNoTracking()
+            .Where(s => skuIds.Contains(s.SkuId))
+            .Join(dbContext.Warehouses.Where(w => w.IsActive), s => s.WarehouseId, w => w.Id, (s, _) => s)
+            .GroupBy(s => s.SkuId)
+            .Select(g => new { SkuId = g.Key, Available = g.Sum(s => s.OnHand - s.Reserved) })
+            .ToDictionaryAsync(x => x.SkuId, x => x.Available, cancellationToken);
+
+    /// <summary>
     /// One page of stock items with their warehouse (a join inside Inventory), and the number of matching items.
     /// Ordered by Available ascending, so the items that need goods most come first, then warehouse code and SKU id,
     /// which keep the order stable across pages.

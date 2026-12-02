@@ -6,6 +6,15 @@ namespace Gearnix.Api.Modules.Inventory;
 /// <summary>Inventory's read side for the rest of the application (Workflow.md §5.2).</summary>
 public sealed class InventoryService(StockRepository stock) : IInventoryService
 {
+    public async Task<IReadOnlyDictionary<Guid, StockStatus>> GetStockStatusAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken)
+    {
+        var available = await stock.GetAvailableInActiveWarehousesAsync(skuIds, cancellationToken);
+        // Every id gets an answer: one without stock in an active warehouse has 0 available.
+        return skuIds.Distinct().ToDictionary(
+            skuId => skuId, skuId => StockStatuses.FromAvailable(available.GetValueOrDefault(skuId)));
+    }
+
     public async Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
         StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken)
     {

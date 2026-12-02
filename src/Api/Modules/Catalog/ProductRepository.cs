@@ -125,6 +125,27 @@ public sealed class ProductRepository(AppDbContext dbContext)
                 .ToList());
     }
 
+    /// <summary>
+    /// The ids of a visible product's active SKUs, cheapest first (the product page's order), in one query; <c>null</c>
+    /// when no visible product has this slug.
+    /// </summary>
+    public async Task<IReadOnlyList<Guid>?> GetVisibleActiveSkuIdsAsync(string slug, CancellationToken cancellationToken)
+    {
+        var found = await dbContext.Products.AsNoTracking()
+            .Where(IsVisible)
+            .Where(p => p.Slug == slug)
+            .Select(p => new
+            {
+                SkuIds = dbContext.Skus
+                    .Where(s => s.ProductId == p.Id && s.IsActive)
+                    .OrderBy(s => s.Price).ThenBy(s => s.Id)
+                    .Select(s => s.Id)
+                    .ToList(),
+            })
+            .SingleOrDefaultAsync(cancellationToken);
+        return found?.SkuIds;
+    }
+
     /// <summary>Id is the last key of every order, so equal prices or times never swap places between pages.</summary>
     private static IOrderedQueryable<Product> Sort(IQueryable<Product> query, ProductSort sort) => sort switch
     {

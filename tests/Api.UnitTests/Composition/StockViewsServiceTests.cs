@@ -47,6 +47,10 @@ public sealed class StockViewsServiceTests
                 [new StockItemView(skuId, Guid.CreateVersion7(), "HN01", true, 9, 2, 7, DateTimeOffset.UnixEpoch)],
                 page.Page, page.PageSize, TotalCount: 1));
 
+        public Task<IReadOnlyDictionary<Guid, StockStatus>> GetStockStatusAsync(
+            IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<KeysetResponse<StockMovementView>> GetLedgerAsync(
             Guid skuId, Guid warehouseId, LedgerCursor? after, int pageSize, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
