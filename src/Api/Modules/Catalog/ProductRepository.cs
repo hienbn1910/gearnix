@@ -173,6 +173,14 @@ public sealed class ProductRepository(AppDbContext dbContext)
             .Where(s => skuCodes.Contains(s.SkuCode))
             .ToDictionaryAsync(s => s.SkuCode, s => s.Id, cancellationToken);
 
+    /// <summary>The code and product name of the SKUs with these ids, in one query (a join with products).</summary>
+    public async Task<IReadOnlyList<SkuSummary>> GetSkuSummariesAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
+        await dbContext.Skus.AsNoTracking()
+            .Where(s => skuIds.Contains(s.Id))
+            .Join(dbContext.Products, s => s.ProductId, p => p.Id, (s, p) => new SkuSummary(s.Id, s.SkuCode, p.Name))
+            .ToListAsync(cancellationToken);
+
     /// <summary>The product, tracked so that changes to it are saved.</summary>
     public Task<Product?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);

@@ -69,6 +69,7 @@ public static class IdentitySetup
         services.AddHttpContextAccessor();
         services.AddScoped<ICurrentUser, CurrentUser>();
         services.AddScoped<AuthService>();
+        services.AddScoped<IIdentityService, IdentityService>();
         services.AddScoped<IdentitySeeder>();
         services.AddOptions<IdentitySeedOptions>().BindConfiguration(IdentitySeedOptions.SectionName);
         return services;
