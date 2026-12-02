@@ -264,7 +264,7 @@ Catalog items are never deleted; they are deactivated with `IsActive`.
 - Index: `(SkuId, WarehouseId, CreatedAt, Id)`.
 - Constraints: `CHECK (QuantityDelta <> 0)`, `CHECK (OnHandAfter >= 0)`, `CHECK (Type IN ('Receipt','Shipment','Adjustment'))`;
   foreign key `(SkuId, WarehouseId)` → `stock_items (SkuId, WarehouseId)`. No `UpdatedAt`: rows never change.
-- **Append-only, enforced by the database:** a trigger rejects every `UPDATE` and `DELETE` on this table.
+- **Append-only, enforced by the database:** triggers reject every `UPDATE`, `DELETE` and `TRUNCATE` on this table (ADR 0002).
 - **Invariant:** for every stock item, `SUM(QuantityDelta) == OnHand`.
 - Reservations do **not** create stock movements: they change `Reserved`, not `OnHand`.
 
@@ -1099,7 +1099,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-29 | W5-01 gains a light visual pass on both apps (layout, spacing, accent colours, image placeholders, home banner); the design stays simple until then, and product images stay out of scope (#30) | Project owner |
 | 2026-11-29 | Warehouses (W2-01): error code `warehouse_code_taken` (§9); W2-01 seeds the three warehouses (§13.4); the warehouse code never changes after creation, and an inactive warehouse takes no new reservations and does not count toward stock status but still allows receipts, adjustments and shipping (`GLOSSARY.md`) (#35) | Project owner |
 | 2026-11-30 | Stock items (W2-02): Inventory → Catalog dependency at the database level only, a foreign key from stock items to SKUs (§5.3); a SKU without a stock item in a warehouse has nothing there, and stock items are never removed (`GLOSSARY.md`); schema-constraint tests may write stock items directly, valid and invalid (`CLAUDE.md` §8) (#39) | Project owner |
-| 2026-11-30 | Goods receipt (W2-03): Inventory never calls Catalog, a SKU's existence is checked by the foreign key (ADR 0010, §5.3, §17); stock movement constraints and an append-only trigger (§6.2); error codes `warehouse_not_found`, `sku_not_found` (§9); no goods receipts table, the receipt id is the movements' `ReferenceId`; no idempotency for goods receipts (known limitation); the constraint-test exception covers stock movements (`CLAUDE.md` §8) (#42) | Project owner |
+| 2026-11-30 | Goods receipt (W2-03): Inventory never calls Catalog, a SKU's existence is checked by the foreign key (ADR 0010, §5.3, §17); stock movement constraints and an append-only trigger (§6.2); error codes `warehouse_not_found`, `sku_not_found` (§9); no goods receipts table, the receipt id is the movements' `ReferenceId`; no idempotency for goods receipts (known limitation); the constraint-test exception covers stock movements (`CLAUDE.md` §8); ADR 0002 written (append-only ledger, also blocks `TRUNCATE`); seeded in-stock SKUs get 6–40 units per warehouse, not 5–40, so each is above the low-stock threshold (§7.1) (#42) | Project owner |
 
 ---
 

@@ -44,7 +44,7 @@ public static class SeedCommand
 
         // Inventory never reads Catalog data (ADR 0010): the SKU codes are turned into ids here, outside the modules.
         var stockPlan = InitialStockPlan.Build(InitialStockPlan.SeededSkuCodes())
-            .Select(line => (skuIds[line.SkuCode], line.WarehouseCode, line.Quantity))
+            .Select(line => new StockSeedPlanLine(skuIds[line.SkuCode], line.WarehouseCode, line.Quantity))
             .ToList();
         await scope.ServiceProvider.GetRequiredService<StockSeeder>().SeedAsync(stockPlan, cancellationToken);
 

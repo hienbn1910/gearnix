@@ -102,6 +102,23 @@ public sealed class AdminStockReceiptsTests(PostgresFixture postgres)
         Assert.True(problem.Body.GetProperty("errors").TryGetProperty("lines[1].quantity", out _), problem.RawBody);
     }
 
+    [Theory]
+    [InlineData(0, 1)] // no lines
+    [InlineData(101, 1)] // too many lines
+    [InlineData(1, 0)] // quantity 0
+    public async Task Receive_LineCountOrQuantityOutOfRange_Returns400ValidationFailed(int lineCount, int quantity)
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var warehouse = await InventoryApi.CreateWarehouseAsync(admin);
+        // Random SKU ids are enough: validation rejects the request before any SKU is looked at.
+        var lines = Enumerable.Range(0, lineCount).Select(_ => (Guid.CreateVersion7(), quantity)).ToArray();
+
+        var problem = await ProblemResponse.ReadAsync(await InventoryApi.PostReceiptAsync(admin, warehouse.Id, lines));
+
+        Assert.Equal((HttpStatusCode.BadRequest, "validation_failed"), (problem.Status, problem.Code));
+    }
+
     [Fact]
     public async Task Receive_UnknownWarehouse_Returns400WarehouseNotFound()
     {

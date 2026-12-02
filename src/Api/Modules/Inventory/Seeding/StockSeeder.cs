@@ -14,9 +14,7 @@ public sealed class StockSeeder(
     GoodsReceiptService goodsReceiptService,
     ILogger<StockSeeder> logger)
 {
-    /// <param name="plan">SKU ids (passed in by the seed command, ADR 0010), warehouse codes and quantities.</param>
-    public async Task SeedAsync(
-        IReadOnlyList<(Guid SkuId, string WarehouseCode, int Quantity)> plan, CancellationToken cancellationToken)
+    public async Task SeedAsync(IReadOnlyList<StockSeedPlanLine> plan, CancellationToken cancellationToken)
     {
         var warehouseIds = await warehouseRepository.GetIdsByCodesAsync(
             plan.Select(line => line.WarehouseCode).Distinct().ToList(), cancellationToken);

@@ -33,6 +33,7 @@ public sealed class GoodsReceiptService(
         // order then wait for each other instead of each holding a lock the other needs (a deadlock, §7.2).
         var lines = request.Lines.OrderBy(line => line.SkuId).ToList();
         var received = new List<GoodsReceiptLineResponse>(lines.Count);
+        var createdAt = default(DateTimeOffset);
 
         await using var transaction = await stock.BeginTransactionAsync(cancellationToken);
         try
@@ -47,6 +48,7 @@ public sealed class GoodsReceiptService(
                 // The time is taken after the row is locked: a concurrent receipt for this stock item has either
                 // committed already (earlier time, smaller OnHandAfter) or waits for us (later time, larger). So the
                 // ledger read in time order matches the order of the OnHandAfter values.
+                createdAt = UtcClock.UtcNow(timeProvider);
                 stock.AddMovement(new StockMovement
                 {
                     Id = Guid.CreateVersion7(),
@@ -58,7 +60,7 @@ public sealed class GoodsReceiptService(
                     ReferenceType = StockMovement.GoodsReceiptReference,
                     ReferenceId = receiptId,
                     CreatedBy = actorId,
-                    CreatedAt = UtcClock.UtcNow(timeProvider),
+                    CreatedAt = createdAt,
                 });
                 received.Add(new GoodsReceiptLineResponse(line.SkuId, line.Quantity, onHandAfter));
             }
@@ -72,7 +74,8 @@ public sealed class GoodsReceiptService(
         {
             // An unknown SKU: the database refused its stock item (ADR 0010). PostgreSQL has aborted the transaction,
             // so it is rolled back before anything else runs; lines already added are undone with it.
-            await transaction.RollbackAsync(cancellationToken);
+            // Not cancellable: a cancelled request must still undo its work.
+            await transaction.RollbackAsync(CancellationToken.None);
             stock.ClearTracked();
             return InventoryErrors.SkuNotFound;
         }
@@ -81,6 +84,7 @@ public sealed class GoodsReceiptService(
             "Goods receipt {ReceiptId} into {WarehouseId}: {LineCount} lines, {Units} units by {UserId}",
             receiptId, request.WarehouseId, received.Count, received.Sum(line => line.Quantity), actorId);
 
-        return new GoodsReceiptResponse(receiptId, request.WarehouseId, UtcClock.UtcNow(timeProvider), received);
+        // The receipt's time is its last movement's time, so the response matches the ledger.
+        return new GoodsReceiptResponse(receiptId, request.WarehouseId, createdAt, received);
     }
 }
