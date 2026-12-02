@@ -34,9 +34,10 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **Available** | `OnHand - Reserved`. Computed, never stored | free stock |
 | **Reservation** | Stock held for one order; statuses `Active`, `Committed`, `Released`, `Shipped` | hold, lock |
 | **Reserve / Release / Commit / Ship** | The four reservation operations (see `Workflow.md` §7.3) | |
-| **Stock movement** | One row of the stock ledger: a change to `OnHand` (`Receipt`, `Shipment`, `Adjustment`) | transaction (ambiguous with DB transactions) |
-| **Stock ledger** | The append-only list of stock movements; its sum always equals `OnHand` | history, log |
-| **Goods receipt** | Adding received units to a warehouse (creates `Receipt` movements) | import |
+| **Stock movement** | One row of the stock ledger: a change to `OnHand` (`Receipt`, `Shipment`, `Adjustment`), with who made it and the `OnHand` right after it | transaction (ambiguous with DB transactions) |
+| **Stock ledger** | The append-only list of stock movements; its sum always equals `OnHand`. A movement is never changed or removed: a mistake is corrected by a new movement (an adjustment) | history, log |
+| **Goods receipt** | Adding received units to **one** warehouse: one or more receipt lines, recorded together and identified by a receipt id. Creates one `Receipt` movement per line. Sending the same receipt twice adds the units twice | import |
+| **Receipt line** | One SKU and the quantity of it received in a goods receipt. A SKU appears at most once per receipt | |
 | **Adjustment** | An Admin correction of `OnHand` with a reason | |
 
 ## Ordering & payment

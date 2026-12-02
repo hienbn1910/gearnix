@@ -152,7 +152,8 @@ without any cross-site configuration. In development, the Vite dev-server proxy 
 Ordering ──► Catalog     (prices, SKU data)
 Ordering ──► Inventory   (reserve / release / ship)
 Payment  ──► Ordering    (mark order paid)
-Inventory ─► Catalog     (database foreign key only: stock items reference SKUs)
+Catalog  ──► Inventory   (stock status for the product page, W2-06)
+Inventory ─► Catalog     (database foreign key only: stock items reference SKUs; never a service call, ADR 0010)
 ```
 
 - **No cycles.** Inventory never depends on Ordering; it stores only a reference (`ReferenceType`, `ReferenceId`).
@@ -261,6 +262,9 @@ Catalog items are never deleted; they are deactivated with `IsActive`.
 | CreatedAt | timestamptz | |
 
 - Index: `(SkuId, WarehouseId, CreatedAt, Id)`.
+- Constraints: `CHECK (QuantityDelta <> 0)`, `CHECK (OnHandAfter >= 0)`, `CHECK (Type IN ('Receipt','Shipment','Adjustment'))`;
+  foreign key `(SkuId, WarehouseId)` → `stock_items (SkuId, WarehouseId)`. No `UpdatedAt`: rows never change.
+- **Append-only, enforced by the database:** triggers reject every `UPDATE`, `DELETE` and `TRUNCATE` on this table (ADR 0002).
 - **Invariant:** for every stock item, `SUM(QuantityDelta) == OnHand`.
 - Reservations do **not** create stock movements: they change `Reserved`, not `OnHand`.
 
@@ -633,7 +637,8 @@ Business error codes: `out_of_stock`, `invalid_status`, `too_many_pending_orders
 wrong password and locked account all look the same), `csrf_header_missing` (403, §11.5),
 `sku_code_taken` (409), `slug_conflict` (409, two items with the same name created at the same moment),
 `category_not_found` (400, the category in the request body does not exist), `invalid_category_parent` (400, breaks the
-two-level category rule), `warehouse_code_taken` (409, the warehouse code already exists).
+two-level category rule), `warehouse_code_taken` (409, the warehouse code already exists), `warehouse_not_found` (400, the
+warehouse in the request body does not exist), `sku_not_found` (400, a SKU in the request body does not exist).
 
 **Response shapes**
 
@@ -950,7 +955,7 @@ Every task follows the full process in `Rule.md` §1.
 
 - [x] **W2-01** (#35) Warehouses (admin).
 - [x] **W2-02** (#39) `stock_items` table with CHECK constraints and the unique index.
-- [ ] ⭐ **W2-03** Goods receipt with stock movements in the same transaction; extend the seed to create initial stock
+- [ ] ⭐ **W2-03** (#42) Goods receipt with stock movements in the same transaction; extend the seed to create initial stock
   through this service.
 - [ ] **W2-04** Stock adjustment (Admin only, reason required, cannot go below `Reserved`).
 - [ ] **W2-05** Stock overview and ledger query (keyset pagination).
@@ -1057,6 +1062,7 @@ ADRs to write (no later than when the related task is done):
 7. `0007-single-instance-deployment-and-backups.md`
 8. `0008-github-issues-and-agent-skills-workflow.md`
 9. `0009-one-origin-for-frontends-and-api.md` — the storefront, the admin app (`/admin/`) and the API (`/api/`) on one origin; no CORS
+10. `0010-inventory-does-not-call-catalog.md` — Catalog → Inventory only; a SKU's existence is checked by a foreign key
 
 ---
 
@@ -1093,6 +1099,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-11-29 | W5-01 gains a light visual pass on both apps (layout, spacing, accent colours, image placeholders, home banner); the design stays simple until then, and product images stay out of scope (#30) | Project owner |
 | 2026-11-29 | Warehouses (W2-01): error code `warehouse_code_taken` (§9); W2-01 seeds the three warehouses (§13.4); the warehouse code never changes after creation, and an inactive warehouse takes no new reservations and does not count toward stock status but still allows receipts, adjustments and shipping (`GLOSSARY.md`) (#35) | Project owner |
 | 2026-11-30 | Stock items (W2-02): Inventory → Catalog dependency at the database level only, a foreign key from stock items to SKUs (§5.3); a SKU without a stock item in a warehouse has nothing there, and stock items are never removed (`GLOSSARY.md`); schema-constraint tests may write stock items directly, valid and invalid (`CLAUDE.md` §8) (#39) | Project owner |
+| 2026-11-30 | Goods receipt (W2-03): Inventory never calls Catalog, a SKU's existence is checked by the foreign key (ADR 0010, §5.3, §17); stock movement constraints and an append-only trigger (§6.2); error codes `warehouse_not_found`, `sku_not_found` (§9); no goods receipts table, the receipt id is the movements' `ReferenceId`; no idempotency for goods receipts (known limitation); the constraint-test exception covers stock movements (`CLAUDE.md` §8); ADR 0002 written (append-only ledger, also blocks `TRUNCATE`); seeded in-stock SKUs get 6–40 units per warehouse, not 5–40, so each is above the low-stock threshold (§7.1) (#42) | Project owner |
 
 ---
 

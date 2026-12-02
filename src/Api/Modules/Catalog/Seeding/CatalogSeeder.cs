@@ -19,7 +19,11 @@ public sealed class CatalogSeeder(
     ProductService productService,
     ILogger<CatalogSeeder> logger)
 {
-    public async Task SeedAsync(CancellationToken cancellationToken)
+    /// <returns>
+    /// The id of every seeded SKU, by SKU code. The seed command passes them on to the stock seeder, which must not
+    /// read Catalog data itself (ADR 0010).
+    /// </returns>
+    public async Task<IReadOnlyDictionary<string, Guid>> SeedAsync(CancellationToken cancellationToken)
     {
         var counts = new SeedCounts();
         var categoryIds = await SeedCategoriesAsync(counts, cancellationToken);
@@ -63,6 +67,9 @@ public sealed class CatalogSeeder(
             + "products {ProductsCreated} created, {ProductsSkipped} kept; SKUs {SkusCreated} created, {SkusSkipped} kept",
             counts.CategoriesCreated, counts.CategoriesSkipped, counts.ProductsCreated, counts.ProductsSkipped,
             counts.SkusCreated, counts.SkusSkipped);
+
+        return await productRepository.GetSkuIdsByCodesAsync(
+            products.SelectMany(product => product.Skus).Select(sku => sku.SkuCode).ToList(), cancellationToken);
     }
 
     /// <summary>Creates the missing categories, parents before children; returns every seeded category's id by slug.</summary>

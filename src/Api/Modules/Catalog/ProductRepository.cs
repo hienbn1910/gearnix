@@ -166,6 +166,13 @@ public sealed class ProductRepository(AppDbContext dbContext)
             .ToListAsync(cancellationToken))
         .ToHashSet();
 
+    /// <summary>The ids of the SKUs with these codes (stored form), by code, in one query.</summary>
+    public async Task<Dictionary<string, Guid>> GetSkuIdsByCodesAsync(
+        IReadOnlyCollection<string> skuCodes, CancellationToken cancellationToken) =>
+        await dbContext.Skus.AsNoTracking()
+            .Where(s => skuCodes.Contains(s.SkuCode))
+            .ToDictionaryAsync(s => s.SkuCode, s => s.Id, cancellationToken);
+
     /// <summary>The product, tracked so that changes to it are saved.</summary>
     public Task<Product?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);

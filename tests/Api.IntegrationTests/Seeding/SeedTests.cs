@@ -6,6 +6,7 @@ using Gearnix.Api.IntegrationTests.Catalog;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Inventory;
 using Gearnix.Api.Modules.Catalog.Seeding;
+using Gearnix.Api.Modules.Inventory.Seeding;
 
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
 
@@ -245,6 +246,57 @@ public sealed class SeedTests(PostgresFixture postgres)
         var hanoiAfter = after.Items.Single(w => w.Code == "HN01");
         Assert.Equal(("Kho Hà Nội (cũ)", false), (hanoiAfter.Name, hanoiAfter.IsActive));
         Assert.Equal(3, after.TotalCount);
+    }
+
+    [Fact]
+    public async Task Seed_DevelopmentTwice_CreatesInitialStockOnceThroughGoodsReceipts()
+    {
+        // A database of its own, so the totals hold only what seeding created.
+        var connectionString = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = new GearnixApiFactory(connectionString, "Development", DemoPasswords(CustomerPassword));
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var ledger = new StockLedger(connectionString);
+
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        var afterFirst = await ledger.ReadTotalsAsync(SeedActor.Id);
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        var afterSecond = await ledger.ReadTotalsAsync(SeedActor.Id);
+
+        Assert.True(afterFirst.StockItems > 0);
+        Assert.Equal(afterFirst.StockItems, afterFirst.Movements); // one Receipt movement per seeded stock item
+        Assert.Equal(0, afterFirst.OtherMovements); // every movement is a Receipt by the seed actor
+        Assert.True(afterFirst.SkusWithStock < CatalogSeedData.BuildProducts().Sum(p => p.Skus.Count)); // some are out of stock
+        Assert.Equal(afterFirst, afterSecond); // the second run added nothing
+        var warehouses = (await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses", Token))!;
+        Assert.Empty(await ledger.FindLedgerMismatchesAsync(warehouses.Items.Select(w => w.Id).ToList()));
+    }
+
+    [Fact]
+    public async Task Seed_Development_FlashBuySkuHasExactlyOneUnitInHN01Only()
+    {
+        var connectionString = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = new GearnixApiFactory(connectionString, "Development", DemoPasswords(CustomerPassword));
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+        var flash = (await admin.GetFromJsonAsync<StorefrontProductPageBody>("/api/products/tai-nghe-kivo-flash", Token))!;
+        var warehouses = (await admin.GetFromJsonAsync<PageBody<WarehouseBody>>("/api/admin/warehouses", Token))!;
+        var hanoi = warehouses.Items.Single(w => w.Code == "HN01").Id;
+
+        var onHand = await new StockLedger(connectionString).ReadOnHandByWarehouseAsync(flash.Skus.Single().Id);
+
+        Assert.Equal(new Dictionary<Guid, int> { [hanoi] = 1 }, onHand);
+    }
+
+    [Fact]
+    public async Task Seed_LoadTestOnFreshDatabase_SeedsInitialStock()
+    {
+        var connectionString = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = new GearnixApiFactory(connectionString, "LoadTest");
+
+        Assert.Equal(0, await SeedCommand.RunAsync(factory.Services, Token));
+
+        Assert.True((await new StockLedger(connectionString).ReadTotalsAsync(SeedActor.Id)).StockItems > 0);
     }
 
     /// <summary>Seeded products and SKUs, counted through the admin list of every seeded leaf category.</summary>

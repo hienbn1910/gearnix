@@ -3,7 +3,8 @@ using Npgsql;
 namespace Gearnix.Api.Common.Errors;
 
 /// <summary>
-/// Classifies database exceptions: "temporarily unavailable" (→ 503, Workflow.md §11.3) and unique-index violations.
+/// Classifies database exceptions: "temporarily unavailable" (→ 503, Workflow.md §11.3), unique-index and foreign-key
+/// violations.
 /// </summary>
 public static class DatabaseFailures
 {
@@ -42,6 +43,18 @@ public static class DatabaseFailures
             SqlState: PostgresErrorCodes.UniqueViolation,
         } postgres
         && postgres.ConstraintName == indexName;
+
+    /// <summary>
+    /// True when a statement failed because it would break the named foreign key (SQLSTATE 23503), e.g. a goods receipt
+    /// for a SKU that does not exist. A raw SQL statement throws the Npgsql exception itself, while SaveChanges wraps it
+    /// in a DbUpdateException, so both are checked.
+    /// </summary>
+    public static bool IsForeignKeyViolation(Exception exception, string constraintName) =>
+        (exception as PostgresException ?? exception.InnerException as PostgresException) is
+        {
+            SqlState: PostgresErrorCodes.ForeignKeyViolation,
+        } postgres
+        && postgres.ConstraintName == constraintName;
 
     private static bool IsUnavailableSqlState(string sqlState) =>
         sqlState.StartsWith("08", StringComparison.Ordinal)

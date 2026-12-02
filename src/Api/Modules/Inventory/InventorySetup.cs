@@ -6,6 +6,9 @@ public static class InventorySetup
     {
         services.AddScoped<WarehouseRepository>();
         services.AddScoped<WarehouseService>();
+        services.AddScoped<StockRepository>();
+        services.AddScoped<GoodsReceiptService>();
+        services.AddScoped<Seeding.StockSeeder>();
         services.AddScoped<Seeding.WarehouseSeeder>();
         return services;
     }
