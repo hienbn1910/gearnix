@@ -928,7 +928,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Mỗi issue thuộc milestone GitHub của tuần tương ứng (`Week 1` … `Week 5`, `Bonus`).
 - Task xong khi pull request (`Closes #14`) được merge. Lúc đó đánh dấu ở đây và trong `Workflow.md`.
 
-**Giai đoạn hiện tại:** Tuần 2 — đang làm (tiếp theo: W2-05)
+**Giai đoạn hiện tại:** Tuần 2 — đang làm (tiếp theo: W2-06)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -962,7 +962,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] **W2-02** (#39) Bảng `stock_items` với ràng buộc CHECK và unique index.
 - [x] ⭐ **W2-03** (#42) Nhập kho, ghi biến động trong cùng transaction; mở rộng seed để tạo tồn kho ban đầu qua service này.
 - [x] **W2-04** (#45) Điều chỉnh tồn kho (chỉ Admin, bắt buộc lý do, không giảm xuống dưới `Reserved`).
-- [ ] **W2-05** (#48) Tổng quan tồn kho và truy vấn sổ biến động (phân trang keyset).
+- [x] **W2-05** (#48) Tổng quan tồn kho và truy vấn sổ biến động (phân trang keyset).
 - [ ] **W2-06** Endpoint trạng thái hàng (`InStock` / `LowStock` / `OutOfStock`) và hiển thị ở trang chi tiết sản phẩm.
 - [ ] **W2-07** Giao diện admin: kho, tổng quan tồn kho, form nhập kho, form điều chỉnh, trang sổ biến động.
 
