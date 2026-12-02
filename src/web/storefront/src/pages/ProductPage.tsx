@@ -3,11 +3,13 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, apiFetch, type components } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
+import { StockStatusBadge } from '../components/StockStatusBadge'
 import { formatVnd } from '../lib/money'
 import { defaultSort, writeFilters } from '../lib/productFilters'
 import { NotFoundPage } from './NotFoundPage'
 
 type Product = components['schemas']['StorefrontProduct']
+type ProductStockStatus = components['schemas']['ProductStockStatus']
 
 export function ProductPage() {
   const { slug = '' } = useParams()
@@ -69,6 +71,7 @@ function ProductDetails({ product }: { product: Product }) {
           <p className="text-2xl font-bold text-primary" aria-live="polite">
             {formatVnd(selectedSku.price)}
           </p>
+          <SkuStockStatus slug={product.slug} skuId={selectedSku.id} />
 
           <fieldset className="mt-4">
             <legend className="font-medium">Phiên bản</legend>
@@ -137,6 +140,32 @@ function ProductDetails({ product }: { product: Product }) {
         </section>
       )}
     </article>
+  )
+}
+
+/**
+ * The selected SKU's stock status. A request of its own (Workflow.md §12.1), so the product shows at once and a
+ * slow or failed stock request never blocks the page. Treated as fresh for 10 seconds, the server's cache time.
+ */
+function SkuStockStatus({ slug, skuId }: { slug: string; skuId: string }) {
+  const stockStatus = useQuery({
+    queryKey: ['stock-status', slug],
+    queryFn: ({ signal }) =>
+      apiFetch<ProductStockStatus>(`/api/products/${encodeURIComponent(slug)}/stock-status`, { signal }),
+    staleTime: 10_000,
+  })
+  const status = stockStatus.data?.items.find((item) => item.skuId === skuId)?.status
+
+  return (
+    <div className="mt-2" aria-live="polite">
+      {stockStatus.isPending ? (
+        <p className="text-sm text-muted">Đang kiểm tra tồn kho…</p>
+      ) : status === undefined ? (
+        <p className="text-sm text-muted">Chưa tải được tình trạng hàng</p>
+      ) : (
+        <StockStatusBadge status={status} />
+      )}
+    </div>
   )
 }
 
