@@ -15,6 +15,9 @@ public sealed class StockItemConfiguration : IEntityTypeConfiguration<StockItem>
     /// <summary>One stock item per SKU and warehouse; it also serves lookups by SKU (reservation, stock status).</summary>
     private const string SkuWarehouseUniqueIndex = "ix_stock_items_sku_id_warehouse_id";
 
+    /// <summary>A violation of this key means the SKU does not exist (ADR 0010: Inventory never asks Catalog).</summary>
+    public const string SkuForeignKey = "fk_stock_items_skus_sku_id";
+
     private const string OnHandNonNegativeCheck = "ck_stock_items_on_hand_non_negative";
     private const string ReservedNonNegativeCheck = "ck_stock_items_reserved_non_negative";
 
@@ -37,7 +40,7 @@ public sealed class StockItemConfiguration : IEntityTypeConfiguration<StockItem>
         // this foreign key and nothing more (Workflow.md §5.3). SKUs and warehouses are never deleted; Restrict
         // makes sure a stock item, even an empty one, never loses its subject.
         stockItem.HasOne<Sku>().WithMany().HasForeignKey(s => s.SkuId)
-            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_items_skus_sku_id");
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName(SkuForeignKey);
         stockItem.HasOne<Warehouse>().WithMany().HasForeignKey(s => s.WarehouseId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_items_warehouses_warehouse_id");
     }

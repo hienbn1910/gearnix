@@ -37,11 +37,16 @@ public static class SeedCommand
 
         await using var scope = services.CreateAsyncScope();
 
-        // Order matters as later tasks add seeders: roles and accounts first, then catalog and warehouses, then
-        // stock (W2-03), which needs both.
+        // Order matters: roles and accounts first, then catalog and warehouses, then stock, which needs both.
         await scope.ServiceProvider.GetRequiredService<IdentitySeeder>().SeedAsync(cancellationToken);
-        await scope.ServiceProvider.GetRequiredService<CatalogSeeder>().SeedAsync(cancellationToken);
+        var skuIds = await scope.ServiceProvider.GetRequiredService<CatalogSeeder>().SeedAsync(cancellationToken);
         await scope.ServiceProvider.GetRequiredService<WarehouseSeeder>().SeedAsync(cancellationToken);
+
+        // Inventory never reads Catalog data (ADR 0010): the SKU codes are turned into ids here, outside the modules.
+        var stockPlan = InitialStockPlan.Build(InitialStockPlan.SeededSkuCodes())
+            .Select(line => (skuIds[line.SkuCode], line.WarehouseCode, line.Quantity))
+            .ToList();
+        await scope.ServiceProvider.GetRequiredService<StockSeeder>().SeedAsync(stockPlan, cancellationToken);
 
         logger.LogInformation("Seeding completed in the {Environment} environment", environment.EnvironmentName);
         return 0;
