@@ -10,7 +10,7 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **Product** | A sellable item as customers see it (e.g. "Nova X 5G phone"). Has a name, brand, specs | item |
 | **SKU** | A sellable variant of a product (e.g. "Nova X, 128GB, Black"). Prices and stock belong to SKUs | variant (in code) |
 | **Category** | A group of products, at most 2 levels deep | |
-| **Stock status** | What customers see: `InStock` (> 5 available), `LowStock` (1–5), `OutOfStock` (0) | stock level |
+| **Stock status** | What customers see for a SKU instead of a quantity, from the units available in all active warehouses together: `InStock` (> 5 available), `LowStock` (1–5), `OutOfStock` (0, also when no warehouse has the SKU) | stock level |
 | **Slug** | The unique, URL-friendly name of a category or product (e.g. `dien-thoai-nova-x-5g`). Derived from the name once and never changed, so links keep working | URL name, permalink |
 | **Active / Inactive** | An inactive product or SKU is hidden from the storefront and cannot be ordered. Catalog items are deactivated, never deleted | deleted, archived |
 | **Specs** | A product's technical details (e.g. CPU, RAM), shown on the product page | properties |
