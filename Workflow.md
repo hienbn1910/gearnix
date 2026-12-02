@@ -928,7 +928,7 @@ Every task follows the full process in `Rule.md` §1.
 - Each issue belongs to its week's GitHub milestone (`Week 1` … `Week 5`, `Bonus`).
 - A task is done when its pull request (`Closes #14`) is merged. Then tick it here and in `Workflow.vi.md`.
 
-**Current phase:** Week 2 — in progress (next: W2-06)
+**Current phase:** Week 2 — in progress (next: W2-07)
 
 ### Week 1 — Foundation and Catalog
 
@@ -964,7 +964,7 @@ Every task follows the full process in `Rule.md` §1.
   through this service.
 - [x] **W2-04** (#45) Stock adjustment (Admin only, reason required, cannot go below `Reserved`).
 - [x] **W2-05** (#48) Stock overview and ledger query (keyset pagination).
-- [ ] **W2-06** (#51) Stock status endpoint (`InStock` / `LowStock` / `OutOfStock`) and its display on the product detail page.
+- [x] **W2-06** (#51) Stock status endpoint (`InStock` / `LowStock` / `OutOfStock`) and its display on the product detail page.
 - [ ] **W2-07** Admin UI: warehouses, stock overview, goods receipt form, adjustment form, ledger page.
 
 ### Week 3 — Cart and Checkout
