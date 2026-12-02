@@ -1,4 +1,5 @@
 using Gearnix.Api.Data;
+using Gearnix.Api.Modules.Inventory.Dtos;
 using Gearnix.Api.Modules.Inventory.Entities;
 
 using Microsoft.EntityFrameworkCore;
@@ -71,6 +72,73 @@ public sealed class StockRepository(AppDbContext dbContext)
             .ToListAsync(cancellationToken))
         .Select(s => (s.SkuId, s.WarehouseId))
         .ToHashSet();
+
+    /// <summary>
+    /// One page of stock items with their warehouse (a join inside Inventory), and the number of matching items.
+    /// Ordered by Available ascending, so the items that need goods most come first, then warehouse code and SKU id,
+    /// which keep the order stable across pages.
+    /// </summary>
+    public async Task<(IReadOnlyList<StockItemView> Items, int TotalCount)> ListStockItemsPageAsync(
+        Guid? warehouseId, Guid? skuId, int? maxAvailable, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = dbContext.StockItems.AsNoTracking()
+            .Join(dbContext.Warehouses, s => s.WarehouseId, w => w.Id, (s, w) => new { Item = s, Warehouse = w });
+        if (warehouseId is { } warehouse)
+        {
+            query = query.Where(x => x.Item.WarehouseId == warehouse);
+        }
+
+        if (skuId is { } sku)
+        {
+            query = query.Where(x => x.Item.SkuId == sku);
+        }
+
+        if (maxAvailable is { } max)
+        {
+            query = query.Where(x => x.Item.OnHand - x.Item.Reserved <= max);
+        }
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderBy(x => x.Item.OnHand - x.Item.Reserved)
+            .ThenBy(x => x.Warehouse.Code)
+            .ThenBy(x => x.Item.SkuId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new StockItemView(
+                x.Item.SkuId, x.Item.WarehouseId, x.Warehouse.Code, x.Warehouse.IsActive, x.Item.OnHand,
+                x.Item.Reserved, x.Item.OnHand - x.Item.Reserved, x.Item.UpdatedAt))
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
+    }
+
+    /// <summary>
+    /// Up to <paramref name="take"/> movements of one stock item, newest first, starting after
+    /// <paramref name="after"/> when given (keyset pagination). Both the order and the "after" test use
+    /// (created_at, id), which the index (sku_id, warehouse_id, created_at, id) serves directly, so a late page costs
+    /// the same as the first one. Two movements may share a CreatedAt; the id breaks the tie, so none is skipped.
+    /// </summary>
+    public async Task<IReadOnlyList<StockMovementView>> GetLedgerPageAsync(
+        Guid skuId, Guid warehouseId, LedgerCursor? after, int take, CancellationToken cancellationToken)
+    {
+        var query = dbContext.StockMovements.AsNoTracking()
+            .Where(m => m.SkuId == skuId && m.WarehouseId == warehouseId);
+        if (after is { } cursor)
+        {
+            // A row value comparison: (created_at, id) < (@createdAt, @id).
+            query = query.Where(m => EF.Functions.LessThan(
+                ValueTuple.Create(m.CreatedAt, m.Id), ValueTuple.Create(cursor.CreatedAt, cursor.Id)));
+        }
+
+        return await query
+            .OrderByDescending(m => m.CreatedAt)
+            .ThenByDescending(m => m.Id)
+            .Take(take)
+            .Select(m => new StockMovementView(
+                m.Id, m.Type, m.QuantityDelta, m.OnHandAfter, m.ReferenceType, m.ReferenceId, m.Reason, m.CreatedBy,
+                m.CreatedAt))
+            .ToListAsync(cancellationToken);
+    }
 
     /// <summary>Stages a ledger row; it is written by <see cref="SaveChangesAsync"/>.</summary>
     public void AddMovement(StockMovement movement) => dbContext.StockMovements.Add(movement);

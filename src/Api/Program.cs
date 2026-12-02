@@ -6,6 +6,7 @@ using Gearnix.Api.Common.Auth;
 using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Security;
 using Gearnix.Api.Common.Validation;
+using Gearnix.Api.Composition;
 using Gearnix.Api.Data;
 using Gearnix.Api.Data.Seeding;
 using Gearnix.Api.Modules.Catalog;
@@ -60,6 +61,7 @@ builder.Services.AddIdentityModule();
 builder.Services.AddGearnixAuthorization();
 builder.Services.AddCatalogModule();
 builder.Services.AddInventoryModule();
+builder.Services.AddComposition();
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));

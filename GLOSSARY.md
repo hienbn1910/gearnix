@@ -32,6 +32,8 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **OnHand** | Units physically in the warehouse | quantity, stock |
 | **Reserved** | Units promised to orders that are not shipped yet | held, locked |
 | **Available** | `OnHand - Reserved`. Computed, never stored | free stock |
+| **Low-stock item** | A stock item with 5 or fewer units available, 0 included, so staff can see which warehouse needs goods. Not the same as the `LowStock` stock status customers see, which counts all active warehouses together | low stock (alone, when one warehouse is meant) |
+| **Stock overview** | The staff view of stock items: exact `OnHand`, `Reserved` and `Available` per SKU and warehouse | inventory list |
 | **Reservation** | Stock held for one order; statuses `Active`, `Committed`, `Released`, `Shipped` | hold, lock |
 | **Reserve / Release / Commit / Ship** | The four reservation operations (see `Workflow.md` §7.3) | |
 | **Stock movement** | One row of the stock ledger: a change to `OnHand` (`Receipt`, `Shipment`, `Adjustment`), with who made it and the `OnHand` right after it | transaction (ambiguous with DB transactions) |

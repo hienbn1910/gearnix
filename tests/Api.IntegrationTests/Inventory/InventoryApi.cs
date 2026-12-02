@@ -47,6 +47,68 @@ internal static class InventoryApi
         client.PostAsJsonAsync("/api/admin/stock/adjustments",
             new { skuId, warehouseId, quantityDelta, reason }, Token);
 
+    public static async Task<AdjustmentBody> ReadCreatedAdjustmentAsync(
+        HttpClient client, Guid skuId, Guid warehouseId, int quantityDelta, string reason = "Stock count")
+    {
+        var response = await PostAdjustmentAsync(client, skuId, warehouseId, quantityDelta, reason);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<AdjustmentBody>(Token)
+            ?? throw new InvalidOperationException("Empty adjustment body.");
+    }
+
+    /// <summary>GET /api/admin/stock/movements as a request string, for tests that check the status code.</summary>
+    public static string LedgerUrl(Guid? skuId, Guid? warehouseId, string? cursor = null, int? pageSize = null)
+    {
+        string?[] query =
+        [
+            skuId is null ? null : $"skuId={skuId}",
+            warehouseId is null ? null : $"warehouseId={warehouseId}",
+            cursor is null ? null : $"cursor={Uri.EscapeDataString(cursor)}",
+            pageSize is null ? null : $"pageSize={pageSize}",
+        ];
+        return "/api/admin/stock/movements?" + string.Join('&', query.OfType<string>());
+    }
+
+    /// <summary>One page of a stock item's ledger, newest first.</summary>
+    public static async Task<LedgerPageBody> GetLedgerAsync(
+        HttpClient client, Guid skuId, Guid warehouseId, string? cursor = null, int? pageSize = null)
+    {
+        var response = await client.GetAsync(LedgerUrl(skuId, warehouseId, cursor, pageSize), Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<LedgerPageBody>(Token)
+            ?? throw new InvalidOperationException("Empty ledger body.");
+    }
+
+    /// <summary>Every movement of a stock item, newest first, read page by page through the ledger endpoint.</summary>
+    public static async Task<List<LedgerItemBody>> GetWholeLedgerAsync(HttpClient client, Guid skuId, Guid warehouseId)
+    {
+        var items = new List<LedgerItemBody>();
+        string? cursor = null;
+        do
+        {
+            var page = await GetLedgerAsync(client, skuId, warehouseId, cursor, pageSize: 100);
+            items.AddRange(page.Items);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        return items;
+    }
+
+    /// <summary>One page of the stock overview; <paramref name="query"/> is the query string without "?".</summary>
+    public static async Task<OverviewPageBody> GetOverviewAsync(HttpClient client, string query = "")
+    {
+        var response = await client.GetAsync("/api/admin/stock?" + query, Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<OverviewPageBody>(Token)
+            ?? throw new InvalidOperationException("Empty overview body.");
+    }
+
+    /// <summary>The parts of a ledger row that tests compare as one value.</summary>
+    public static MovementRow Row(this LedgerItemBody movement) => new(
+        movement.Type, movement.QuantityDelta, movement.OnHandAfter, movement.ReferenceType, movement.ReferenceId,
+        movement.CreatedBy);
+
     public static async Task<WarehouseBody> GetWarehouseAsync(HttpClient client, Guid id) =>
         await client.GetFromJsonAsync<WarehouseBody>($"/api/admin/warehouses/{id}", Token)
         ?? throw new InvalidOperationException("Empty warehouse body.");
@@ -58,6 +120,37 @@ internal sealed record WarehouseBody(
 internal sealed record ReceiptBody(Guid ReceiptId, Guid WarehouseId, DateTimeOffset CreatedAt, List<ReceiptLineBody> Lines);
 
 internal sealed record ReceiptLineBody(Guid SkuId, int Quantity, int OnHandAfter);
+
+internal sealed record OverviewPageBody(List<OverviewItemBody> Items, int Page, int PageSize, int TotalCount);
+
+internal sealed record OverviewItemBody(
+    Guid SkuId,
+    string SkuCode,
+    string ProductName,
+    Guid WarehouseId,
+    string WarehouseCode,
+    bool WarehouseIsActive,
+    int OnHand,
+    int Reserved,
+    int Available,
+    DateTimeOffset UpdatedAt);
+
+internal sealed record LedgerPageBody(List<LedgerItemBody> Items, string? NextCursor);
+
+internal sealed record LedgerItemBody(
+    Guid Id,
+    string Type,
+    int QuantityDelta,
+    int OnHandAfter,
+    string? ReferenceType,
+    Guid? ReferenceId,
+    string? Reason,
+    Guid CreatedBy,
+    string? CreatedByName,
+    DateTimeOffset CreatedAt);
+
+internal sealed record MovementRow(
+    string Type, int QuantityDelta, int OnHandAfter, string? ReferenceType, Guid? ReferenceId, Guid CreatedBy);
 
 internal sealed record AdjustmentBody(
     Guid MovementId,

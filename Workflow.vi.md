@@ -139,9 +139,9 @@ hoạt động mà không cần cấu hình cross-site. Khi dev, proxy của Vit
 
 | Module | Sở hữu | Service công khai cho module khác |
 |---|---|---|
-| **Identity** | Người dùng, vai trò, đăng nhập | `ICurrentUser` (id, vai trò) |
-| **Catalog** | Danh mục, sản phẩm, SKU, giá, tìm kiếm | `ICatalogService.GetSkusForCheckoutAsync(ids)` |
-| **Inventory** | Kho, tồn kho, sổ biến động, giữ hàng | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync` |
+| **Identity** | Người dùng, vai trò, đăng nhập | `ICurrentUser` (id, vai trò); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
+| **Catalog** | Danh mục, sản phẩm, SKU, giá, tìm kiếm | `ICatalogService`: `GetSkusForCheckoutAsync(ids)`, `GetSkuSummariesAsync(ids)` (W2-05) |
+| **Inventory** | Kho, tồn kho, sổ biến động, giữ hàng | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
 | **Ordering** | Giỏ hàng, đơn hàng, dòng đơn, máy trạng thái đơn | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
 | **Payment** | Thanh toán, xử lý webhook, cổng thanh toán giả lập | — |
 
@@ -152,10 +152,14 @@ Ordering ──► Catalog     (giá, thông tin SKU)
 Ordering ──► Inventory   (giữ / trả / xuất hàng)
 Payment  ──► Ordering    (đánh dấu đơn đã thanh toán)
 Catalog  ──► Inventory   (trạng thái tồn kho cho trang sản phẩm, W2-06)
+Composition ─► Inventory, Catalog, Identity   (màn hình admin chỉ đọc, ADR 0011)
 Inventory ─► Catalog     (chỉ khóa ngoại trong database: stock item tham chiếu SKU; không bao giờ gọi service, ADR 0010)
 ```
 
 - **Không có phụ thuộc vòng.** Inventory không bao giờ phụ thuộc Ordering; nó chỉ lưu tham chiếu (`ReferenceType`, `ReferenceId`).
+- **Composition** (`src/Api/Composition/`, ADR 0011) dựng các màn hình chỉ đọc cần dữ liệu của nhiều module, như tổng
+  quan tồn kho và sổ kho. Nó chỉ gọi interface service của các module, lấy thêm dữ liệu một lần cho mỗi trang, và không
+  có transaction, không có `DbContext`, không có luật nghiệp vụ. Không module nào gọi nó.
 - Các module chỉ gọi nhau qua các service interface công khai ở trên (`Rule.md` §2).
 - **Transaction có thể trải qua nhiều module.** Vì mọi module dùng chung một `AppDbContext`, một service có thể mở
   transaction rồi gọi service của module khác bên trong — ví dụ Ordering tạo đơn trong khi Inventory giữ hàng, trong
@@ -602,10 +606,10 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Xóa cache catalog |
 | GET/POST/PUT | `/admin/warehouses[...]` | Admin (GET: cả WarehouseStaff) | |
-| GET | `/admin/stock` | WarehouseStaff, Admin | Lọc theo kho, SKU, sắp hết hàng |
+| GET | `/admin/stock` | WarehouseStaff, Admin | Tổng quan tồn kho, phân trang theo số trang; lọc theo kho, SKU, stock item sắp hết; sắp theo `Available` tăng dần (ADR 0011) |
 | POST | `/admin/stock/receipts` | WarehouseStaff, Admin | |
 | POST | `/admin/stock/adjustments` | Admin | Bắt buộc có lý do |
-| GET | `/admin/stock/movements` | WarehouseStaff, Admin | Phân trang keyset (`cursor`) |
+| GET | `/admin/stock/movements` | WarehouseStaff, Admin | Sổ kho của một stock item (bắt buộc `skuId` và `warehouseId`), mới nhất trước; phân trang keyset (`cursor`) |
 | GET | `/admin/orders` | WarehouseStaff, Admin | Lọc theo trạng thái |
 | POST | `/admin/orders/{id}/ship` | WarehouseStaff | Chỉ đơn `Paid`; Admin không được (tách nhiệm vụ, §3) |
 | POST | `/admin/orders/{id}/complete` | WarehouseStaff | Chỉ đơn `Shipped`; Admin không được (§3) |
@@ -958,7 +962,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] **W2-02** (#39) Bảng `stock_items` với ràng buộc CHECK và unique index.
 - [x] ⭐ **W2-03** (#42) Nhập kho, ghi biến động trong cùng transaction; mở rộng seed để tạo tồn kho ban đầu qua service này.
 - [x] **W2-04** (#45) Điều chỉnh tồn kho (chỉ Admin, bắt buộc lý do, không giảm xuống dưới `Reserved`).
-- [ ] **W2-05** Tổng quan tồn kho và truy vấn sổ biến động (phân trang keyset).
+- [ ] **W2-05** (#48) Tổng quan tồn kho và truy vấn sổ biến động (phân trang keyset).
 - [ ] **W2-06** Endpoint trạng thái hàng (`InStock` / `LowStock` / `OutOfStock`) và hiển thị ở trang chi tiết sản phẩm.
 - [ ] **W2-07** Giao diện admin: kho, tổng quan tồn kho, form nhập kho, form điều chỉnh, trang sổ biến động.
 
@@ -1063,6 +1067,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 8. `0008-github-issues-and-agent-skills-workflow.md`
 9. `0009-one-origin-for-frontends-and-api.md` — storefront, admin app (`/admin/`) và API (`/api/`) chung một origin; không dùng CORS
 10. `0010-inventory-does-not-call-catalog.md` — chỉ Catalog → Inventory; SKU có tồn tại hay không do khóa ngoại kiểm tra
+11. `0011-cross-module-read-views-composed-outside-modules.md` — màn hình admin chỉ đọc cần dữ liệu của nhiều module thì được ghép trong `src/Api/Composition/`
 
 (Issue, ADR và glossary viết bằng tiếng Anh để AI đọc thống nhất; có thể bình luận thêm bằng tiếng Việt nếu cần.)
 
@@ -1103,6 +1108,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-11-30 | Stock item (W2-02): Inventory → Catalog chỉ phụ thuộc ở mức database, là khóa ngoại từ stock item sang SKU (§5.3); SKU chưa có stock item ở một kho nghĩa là kho đó không có hàng, và stock item không bao giờ bị xóa (`GLOSSARY.md`); test ràng buộc database được ghi thẳng stock item, cả hợp lệ lẫn sai (`CLAUDE.md` §8) (#39) | Chủ dự án |
 | 2026-11-30 | Nhập kho (W2-03): Inventory không bao giờ gọi Catalog, SKU có tồn tại hay không do khóa ngoại kiểm tra (ADR 0010, §5.3, §17); ràng buộc của stock movement và trigger chỉ cho thêm (§6.2); mã lỗi `warehouse_not_found`, `sku_not_found` (§9); không có bảng phiếu nhập, receipt id là `ReferenceId` của các movement; phiếu nhập không có idempotency (giới hạn đã biết); ngoại lệ test ràng buộc áp dụng cả cho stock movement (`CLAUDE.md` §8); đã viết ADR 0002 (sổ kho chỉ được thêm, chặn cả `TRUNCATE`); SKU còn hàng khi seed nhận 6–40 đơn vị mỗi kho thay vì 5–40, để luôn trên ngưỡng sắp hết (§7.1) (#42) | Chủ dự án |
 | 2026-12-02 | Điều chỉnh tồn kho (W2-04): mỗi request một stock item, gửi số chênh lệch (không gửi tổng mới); điều chỉnh không bao giờ tạo stock item, mã lỗi `stock_item_not_found` (§9); không log lý do; làm rõ thuật ngữ Adjustment (`GLOSSARY.md`); test được đặt `Reserved` trực tiếp cho tới khi có giữ hàng (`CLAUDE.md` §8) (#45) | Chủ dự án |
+| 2026-12-02 | Tổng quan tồn kho và sổ kho (W2-05): màn hình chỉ đọc cần dữ liệu của nhiều module được ghép trong `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); các hàm đầu tiên của service public `IInventoryService`, `ICatalogService`, `IIdentityService` (§5.2); sổ kho luôn đọc một stock item, mới nhất trước, với cursor mờ; tổng quan phân trang theo số trang, sắp theo `Available` tăng dần, có bộ lọc sắp hết (`Available ≤ 5`, kể cả 0); thêm Low-stock item và Stock overview vào `GLOSSARY.md`; sửa dòng seed trong `CLAUDE.md` §9 (#48) | Chủ dự án |
 
 ---
 

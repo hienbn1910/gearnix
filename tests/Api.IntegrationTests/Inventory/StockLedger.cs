@@ -3,8 +3,9 @@ using Npgsql;
 namespace Gearnix.Api.IntegrationTests.Inventory;
 
 /// <summary>
-/// Reads stock items and the stock ledger straight from the database. Used only for invariants the API cannot show
-/// yet: the ledger endpoints arrive in W2-05 (Rule.md §9: "except for invariants only the database can show").
+/// Reads stock items and ledger sums straight from the database, for invariants only the database can show
+/// (Rule.md §9): OnHand of a stock item, SUM(QuantityDelta) == OnHand, whole-database totals. What a movement says
+/// (type, reason, creator, OnHandAfter) is read through the ledger endpoint (InventoryApi.GetWholeLedgerAsync).
 /// </summary>
 internal sealed class StockLedger(string connectionString)
 {
@@ -19,33 +20,6 @@ internal sealed class StockLedger(string connectionString)
         command.Parameters.AddWithValue("skuId", skuId);
         command.Parameters.AddWithValue("warehouseId", warehouseId);
         return await command.ExecuteScalarAsync(Token) as int?;
-    }
-
-    /// <summary>The stock item's movements in ledger order: by time, then id.</summary>
-    public async Task<IReadOnlyList<MovementRow>> ReadMovementsAsync(Guid skuId, Guid warehouseId)
-    {
-        await using var connection = await OpenAsync();
-        await using var command = new NpgsqlCommand(
-            """
-            SELECT type, quantity_delta, on_hand_after, reference_type, reference_id, created_by
-            FROM stock_movements
-            WHERE sku_id = @skuId AND warehouse_id = @warehouseId
-            ORDER BY created_at, id
-            """,
-            connection);
-        command.Parameters.AddWithValue("skuId", skuId);
-        command.Parameters.AddWithValue("warehouseId", warehouseId);
-        await using var reader = await command.ExecuteReaderAsync(Token);
-        var rows = new List<MovementRow>();
-        while (await reader.ReadAsync(Token))
-        {
-            rows.Add(new MovementRow(
-                reader.GetString(0), reader.GetInt32(1), reader.GetInt32(2),
-                reader.IsDBNull(3) ? null : reader.GetString(3), reader.IsDBNull(4) ? null : reader.GetGuid(4),
-                reader.GetGuid(5)));
-        }
-
-        return rows;
     }
 
     /// <summary>
@@ -130,15 +104,6 @@ internal sealed class StockLedger(string connectionString)
         Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
     }
 
-    /// <summary>The reason stored on one movement.</summary>
-    public async Task<string?> ReadReasonAsync(Guid movementId)
-    {
-        await using var connection = await OpenAsync();
-        await using var command = new NpgsqlCommand("SELECT reason FROM stock_movements WHERE id = @id", connection);
-        command.Parameters.AddWithValue("id", movementId);
-        return await command.ExecuteScalarAsync(Token) as string;
-    }
-
     private async Task<NpgsqlConnection> OpenAsync()
     {
         var connection = new NpgsqlConnection(connectionString);
@@ -146,9 +111,6 @@ internal sealed class StockLedger(string connectionString)
         return connection;
     }
 }
-
-internal sealed record MovementRow(
-    string Type, int QuantityDelta, int OnHandAfter, string? ReferenceType, Guid? ReferenceId, Guid CreatedBy);
 
 /// <param name="OtherMovements">Movements that are not a Receipt by the seed actor.</param>
 internal sealed record StockTotals(long StockItems, long SkusWithStock, long OnHand, long Movements, long OtherMovements);
