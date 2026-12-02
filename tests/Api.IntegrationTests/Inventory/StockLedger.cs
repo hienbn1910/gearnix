@@ -114,6 +114,31 @@ internal sealed class StockLedger(string connectionString)
         return result;
     }
 
+    /// <summary>
+    /// Sets a stock item's Reserved directly. Reservations arrive in Week 3; until then this simulates units held for
+    /// orders. Allowed only on a fresh database (CLAUDE.md invariant 10, second exception).
+    /// </summary>
+    public async Task SetReservedAsync(Guid skuId, Guid warehouseId, int reserved)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "UPDATE stock_items SET reserved = @reserved WHERE sku_id = @skuId AND warehouse_id = @warehouseId",
+            connection);
+        command.Parameters.AddWithValue("reserved", reserved);
+        command.Parameters.AddWithValue("skuId", skuId);
+        command.Parameters.AddWithValue("warehouseId", warehouseId);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
+    }
+
+    /// <summary>The reason stored on one movement.</summary>
+    public async Task<string?> ReadReasonAsync(Guid movementId)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new NpgsqlCommand("SELECT reason FROM stock_movements WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", movementId);
+        return await command.ExecuteScalarAsync(Token) as string;
+    }
+
     private async Task<NpgsqlConnection> OpenAsync()
     {
         var connection = new NpgsqlConnection(connectionString);

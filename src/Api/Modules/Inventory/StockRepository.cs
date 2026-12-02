@@ -38,6 +38,30 @@ public sealed class StockRepository(AppDbContext dbContext)
         return onHandAfter.Single();
     }
 
+    /// <summary>
+    /// Adds <paramref name="quantityDelta"/> (positive or negative) to the OnHand of an existing stock item, in one
+    /// atomic conditional statement: the WHERE clause only matches when OnHand would stay at or above Reserved
+    /// (CLAUDE.md invariant 1: never read → check in C# → save). Returns OnHand right after the change, or
+    /// <c>null</c> when no row matched: either the stock item does not exist, or the change would go below Reserved.
+    /// The matched row stays locked until the transaction ends.
+    /// </summary>
+    public async Task<int?> TryAdjustOnHandAsync(
+        Guid skuId, Guid warehouseId, int quantityDelta, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // ToListAsync, as in AddToOnHandAsync: EF Core cannot wrap an UPDATE … RETURNING in a sub-query.
+        var onHandAfter = await dbContext.Database.SqlQuery<int>(
+            $"""
+            UPDATE stock_items
+            SET on_hand = on_hand + {quantityDelta}, updated_at = {now}
+            WHERE sku_id = {skuId} AND warehouse_id = {warehouseId} AND on_hand + {quantityDelta} >= reserved
+            RETURNING on_hand AS "Value"
+            """).ToListAsync(cancellationToken);
+        return onHandAfter.Count == 0 ? null : onHandAfter[0];
+    }
+
+    public Task<bool> StockItemExistsAsync(Guid skuId, Guid warehouseId, CancellationToken cancellationToken) =>
+        dbContext.StockItems.AnyAsync(s => s.SkuId == skuId && s.WarehouseId == warehouseId, cancellationToken);
+
     /// <summary>Which (SKU, warehouse) pairs already have a stock item, in one query.</summary>
     public async Task<HashSet<(Guid SkuId, Guid WarehouseId)>> GetExistingStockItemsAsync(
         IReadOnlyCollection<Guid> skuIds, IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken) =>
