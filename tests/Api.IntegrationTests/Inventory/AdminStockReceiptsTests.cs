@@ -64,11 +64,11 @@ public sealed class AdminStockReceiptsTests(PostgresFixture postgres)
             receipt.Lines.OrderBy(line => skus.IndexOf(line.SkuId)).Select(l => (l.SkuId, l.Quantity, l.OnHandAfter)));
         foreach (var (skuId, quantity, onHandAfter) in new[] { (skus[0], 2, 2), (skus[1], 5, 9), (skus[2], 9, 9) })
         {
-            var last = (await Ledger.ReadMovementsAsync(skuId, warehouseId))[^1];
-            Assert.Equal(new MovementRow("Receipt", quantity, onHandAfter, "GoodsReceipt", receipt.ReceiptId, actorId), last);
+            var newest = (await InventoryApi.GetWholeLedgerAsync(admin, skuId, warehouseId))[0];
+            Assert.Equal(new MovementRow("Receipt", quantity, onHandAfter, "GoodsReceipt", receipt.ReceiptId, actorId), newest.Row());
         }
 
-        var movementCounts = await Task.WhenAll(skus.Select(async s => (await Ledger.ReadMovementsAsync(s, warehouseId)).Count));
+        var movementCounts = await Task.WhenAll(skus.Select(async s => (await InventoryApi.GetWholeLedgerAsync(admin, s, warehouseId)).Count));
         Assert.Equal(new[] { 1, 2, 1 }, movementCounts);
         Assert.Empty(await Ledger.FindLedgerMismatchesAsync([warehouseId]));
     }
@@ -149,8 +149,8 @@ public sealed class AdminStockReceiptsTests(PostgresFixture postgres)
         Assert.Equal((HttpStatusCode.BadRequest, "sku_not_found"), (problem.Status, problem.Code));
         Assert.Null(await Ledger.ReadOnHandAsync(skus[0], warehouseId));
         Assert.Equal(4, await Ledger.ReadOnHandAsync(skus[1], warehouseId));
-        Assert.Single(await Ledger.ReadMovementsAsync(skus[1], warehouseId));
-        Assert.Empty(await Ledger.ReadMovementsAsync(skus[0], warehouseId));
+        Assert.Single(await InventoryApi.GetWholeLedgerAsync(admin, skus[1], warehouseId));
+        Assert.Empty(await InventoryApi.GetWholeLedgerAsync(admin, skus[0], warehouseId));
     }
 
     [Fact]

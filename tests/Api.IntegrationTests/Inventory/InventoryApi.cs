@@ -104,6 +104,11 @@ internal static class InventoryApi
             ?? throw new InvalidOperationException("Empty overview body.");
     }
 
+    /// <summary>The parts of a ledger row that tests compare as one value.</summary>
+    public static MovementRow Row(this LedgerItemBody movement) => new(
+        movement.Type, movement.QuantityDelta, movement.OnHandAfter, movement.ReferenceType, movement.ReferenceId,
+        movement.CreatedBy);
+
     public static async Task<WarehouseBody> GetWarehouseAsync(HttpClient client, Guid id) =>
         await client.GetFromJsonAsync<WarehouseBody>($"/api/admin/warehouses/{id}", Token)
         ?? throw new InvalidOperationException("Empty warehouse body.");
@@ -143,6 +148,9 @@ internal sealed record LedgerItemBody(
     Guid CreatedBy,
     string? CreatedByName,
     DateTimeOffset CreatedAt);
+
+internal sealed record MovementRow(
+    string Type, int QuantityDelta, int OnHandAfter, string? ReferenceType, Guid? ReferenceId, Guid CreatedBy);
 
 internal sealed record AdjustmentBody(
     Guid MovementId,

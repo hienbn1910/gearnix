@@ -24,14 +24,14 @@ public sealed class StockReceiptConcurrencyTests(PostgresFixture postgres)
             .Select(_ => InventoryApi.PostReceiptAsync(admin, warehouseId, (skus[0], 1))));
         var receipts = await Task.WhenAll(responses.Select(r => r.Content.ReadFromJsonAsync<ReceiptBody>(Token)));
         var ledger = new StockLedger(postgres.ConnectionString);
-        var movements = await ledger.ReadMovementsAsync(skus[0], warehouseId);
+        var movements = await InventoryApi.GetWholeLedgerAsync(admin, skus[0], warehouseId); // newest first
 
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.Created, response.StatusCode));
         Assert.Equal(Parallel, await ledger.ReadOnHandAsync(skus[0], warehouseId));
         // Each receipt saw its own exact OnHand after value: 1, 2, …, 20, each exactly once.
         Assert.Equal(Enumerable.Range(1, Parallel), receipts.Select(r => r!.Lines.Single().OnHandAfter).Order());
         // Read in ledger order (time, then id), the running total climbs one by one, like a bank statement.
-        Assert.Equal(Enumerable.Range(1, Parallel), movements.Select(m => m.OnHandAfter));
+        Assert.Equal(Enumerable.Range(1, Parallel), movements.Select(m => m.OnHandAfter).Reverse());
         Assert.Empty(await ledger.FindLedgerMismatchesAsync([warehouseId]));
     }
 

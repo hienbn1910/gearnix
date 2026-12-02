@@ -30,10 +30,10 @@ public sealed class AdminStockAdjustmentsTests(PostgresFixture postgres)
         Assert.NotNull(body);
         Assert.Equal((skus[0], warehouseId, 3, 8, "Found in stock count"),
             (body.SkuId, body.WarehouseId, body.QuantityDelta, body.OnHandAfter, body.Reason));
-        var movements = await Ledger.ReadMovementsAsync(skus[0], warehouseId);
+        var movements = await InventoryApi.GetWholeLedgerAsync(admin, skus[0], warehouseId); // newest first
         Assert.Equal(2, movements.Count);
-        Assert.Equal(new MovementRow("Adjustment", 3, 8, null, null, adminId), movements[^1]);
-        Assert.Equal("Found in stock count", await Ledger.ReadReasonAsync(body.MovementId));
+        Assert.Equal(new MovementRow("Adjustment", 3, 8, null, null, adminId), movements[0].Row());
+        Assert.Equal((body.MovementId, "Found in stock count"), (movements[0].Id, movements[0].Reason));
         Assert.Empty(await Ledger.FindLedgerMismatchesAsync([warehouseId]));
     }
 
@@ -50,10 +50,10 @@ public sealed class AdminStockAdjustmentsTests(PostgresFixture postgres)
 
         Assert.Equal((-2, 3), (body.QuantityDelta, body.OnHandAfter));
         Assert.Equal(3, await Ledger.ReadOnHandAsync(skus[0], warehouseId));
-        var movements = await Ledger.ReadMovementsAsync(skus[0], warehouseId);
+        var movements = await InventoryApi.GetWholeLedgerAsync(admin, skus[0], warehouseId); // newest first
         Assert.Equal(2, movements.Count);
-        Assert.Equal(new MovementRow("Adjustment", -2, 3, null, null, adminId), movements[^1]);
-        Assert.Equal("Damaged", await Ledger.ReadReasonAsync(body.MovementId));
+        Assert.Equal(new MovementRow("Adjustment", -2, 3, null, null, adminId), movements[0].Row());
+        Assert.Equal((body.MovementId, "Damaged"), (movements[0].Id, movements[0].Reason));
         Assert.Empty(await Ledger.FindLedgerMismatchesAsync([warehouseId]));
     }
 
@@ -69,7 +69,7 @@ public sealed class AdminStockAdjustmentsTests(PostgresFixture postgres)
 
         Assert.Equal((HttpStatusCode.Conflict, "adjustment_below_reserved"), (problem.Status, problem.Code));
         Assert.Equal(5, await Ledger.ReadOnHandAsync(skus[0], warehouseId));
-        Assert.Single(await Ledger.ReadMovementsAsync(skus[0], warehouseId)); // only the receipt
+        Assert.Single(await InventoryApi.GetWholeLedgerAsync(admin, skus[0], warehouseId)); // only the receipt
     }
 
     [Fact]
