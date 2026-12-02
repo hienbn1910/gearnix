@@ -607,6 +607,7 @@ category tree is small, created by hand and needed whole for the storefront menu
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Invalidates the catalog cache |
 | GET/POST/PUT | `/admin/warehouses[...]` | Admin (GET also WarehouseStaff) | |
+| GET | `/admin/skus` | WarehouseStaff, Admin | SKU lookup for staff screens: `q` (2–100 characters) matches the start of the SKU code or part of the product name (diacritics ignored); page-based; inactive SKUs included; no prices |
 | GET | `/admin/stock` | WarehouseStaff, Admin | Stock overview, page-based; filter by warehouse, SKU, low-stock items; order `Available` ascending (ADR 0011) |
 | POST | `/admin/stock/receipts` | WarehouseStaff, Admin | |
 | POST | `/admin/stock/adjustments` | Admin | Reason required |
@@ -842,6 +843,8 @@ Every state-changing request sends the `X-CSRF: 1` header, set once in the share
 | Stock ledger (per SKU/warehouse) | WarehouseStaff, Admin |
 | Orders list with Ship / Complete actions | WarehouseStaff, Admin |
 
+Pages are shown by role: Warehouse staff see Stock and Goods receipt and land on the stock overview; Admins see every page and land on Products. A page outside the user's role shows an access message (the API still checks every request).
+
 UI rules: handle loading, empty and error states; show clear messages for `409` (out of stock, invalid status) and `429`.
 Keep the design simple (Tailwind); no time is spent on animations.
 
@@ -965,7 +968,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] **W2-04** (#45) Stock adjustment (Admin only, reason required, cannot go below `Reserved`).
 - [x] **W2-05** (#48) Stock overview and ledger query (keyset pagination).
 - [x] **W2-06** (#51) Stock status endpoint (`InStock` / `LowStock` / `OutOfStock`) and its display on the product detail page.
-- [ ] **W2-07** Admin UI: warehouses, stock overview, goods receipt form, adjustment form, ledger page.
+- [ ] **W2-07** (#54) Admin UI: warehouses, stock overview, goods receipt form, adjustment form, ledger page.
 
 ### Week 3 — Cart and Checkout
 
@@ -1109,6 +1112,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-02 | Stock adjustment (W2-04): one stock item per request, sent as a change (not a new total); an adjustment never creates a stock item, error code `stock_item_not_found` (§9); the reason is not logged; Adjustment sharpened (`GLOSSARY.md`); tests may set `Reserved` directly until reservations exist (`CLAUDE.md` §8) (#45) | Project owner |
 | 2026-12-02 | Stock overview and ledger (W2-05): read-only views that need several modules' data are composed in `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); first public module services `IInventoryService`, `ICatalogService`, `IIdentityService` methods (§5.2); the ledger always reads one stock item, newest first, with an opaque cursor; the overview is page-based, ordered by `Available` ascending, with a low-stock filter (`Available ≤ 5`, 0 included); Low-stock item and Stock overview added to `GLOSSARY.md`; `CLAUDE.md` §9 seed line updated (#48) | Project owner |
 | 2026-12-02 | Stock status (W2-06): per SKU, from the units available in all active warehouses together; `OutOfStock` also when no warehouse has the SKU (`GLOSSARY.md`); the endpoint returns no quantities; its ≤ 10 s cache moves to W4-06 with the other catalog caching (§9, §14) (#51) | Project owner |
+| 2026-12-02 | Admin stock UI (W2-07): new staff-readable SKU lookup `GET /admin/skus` (§9), because Warehouse staff cannot read the product list but must pick SKUs for goods receipts; admin pages shown by role, Warehouse staff land on the stock overview (§12.2); delivered as two PRs under one issue (#54) | Project owner |
 
 ---
 
