@@ -140,7 +140,7 @@ hoạt động mà không cần cấu hình cross-site. Khi dev, proxy của Vit
 | Module | Sở hữu | Service công khai cho module khác |
 |---|---|---|
 | **Identity** | Người dùng, vai trò, đăng nhập | `ICurrentUser` (id, vai trò); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
-| **Catalog** | Danh mục, sản phẩm, SKU, giá, tìm kiếm | `ICatalogService`: `GetSkusForCheckoutAsync(ids)`, `GetSkuSummariesAsync(ids)` (W2-05) |
+| **Catalog** | Danh mục, sản phẩm, SKU, giá, tìm kiếm | `ICatalogService`: `GetSkusForCheckoutAsync(ids)` (W3-01, checkout dùng lại), `GetSkuSummariesAsync(ids)` (W2-05) |
 | **Inventory** | Kho, tồn kho, sổ biến động, giữ hàng | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
 | **Ordering** | Giỏ hàng, đơn hàng, dòng đơn, máy trạng thái đơn | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
 | **Payment** | Thanh toán, xử lý webhook, cổng thanh toán giả lập | — |
@@ -348,6 +348,7 @@ Hạn thanh toán lưu ở đơn hàng (`orders.ExpiresAt`), không lưu ở res
 | skus | unique `SkuCode`; `(ProductId)` | Chi tiết sản phẩm, đặt hàng |
 | stock_items | unique `(SkuId, WarehouseId)`; `(WarehouseId)` | Giữ hàng, tổng quan tồn kho |
 | stock_movements | `(SkuId, WarehouseId, CreatedAt, Id)` | Trang sổ biến động (phân trang keyset) |
+| carts | unique `CustomerId` | Tìm giỏ hàng, mỗi khách một giỏ |
 | stock_reservations | `(OrderId)` | Trả / cam kết / xuất hàng |
 | orders | unique `OrderNumber`; unique `(CustomerId, IdempotencyKey)`; `(CustomerId, CreatedAt DESC)`; `(Status, CreatedAt)`; partial `(ExpiresAt) WHERE Status = 'PendingPayment'` | Đơn của tôi, danh sách admin, **job hết hạn** |
 | order_lines | `(OrderId)` | Chi tiết đơn |
@@ -439,9 +440,13 @@ PendingPayment ─┼──────────► Expired   (quá hạn tha
 
 ### 7.6 Giỏ hàng
 
-- Mỗi khách một giỏ; mỗi dòng 1–5 sản phẩm.
-- Thêm vào giỏ **không** giữ hàng.
+- Mỗi khách một giỏ, được tạo khi thêm sản phẩm đầu tiên; mỗi dòng 1–5 sản phẩm; mỗi giỏ tối đa **20 dòng**.
+  Thêm SKU thứ 21 trả `409 cart_full`, nhờ vậy giỏ luôn được trả về nguyên vẹn, không phân trang.
+- Thêm vào giỏ **không** giữ hàng. Được thêm SKU đang hết hàng; giỏ hiện trạng thái hàng của nó.
 - Giỏ hiển thị giá và trạng thái hàng hiện tại; lúc đặt hàng mọi thứ được kiểm tra lại.
+- SKU không tồn tại hoặc không đặt được (SKU hoặc sản phẩm ngừng bán) thì không thêm được: `404`.
+  Dòng có SKU hoặc sản phẩm bị ngừng bán sau khi đã thêm vẫn ở lại trong giỏ, được đánh dấu không còn bán và không tính
+  vào tổng, cho tới khi khách xóa nó; không đổi được số lượng của dòng đó nữa.
 - Sau khi đặt hàng thành công, các sản phẩm đã đặt được xóa khỏi giỏ **trong cùng transaction**.
 - **Mỗi khách có tối đa 3 đơn `PendingPayment`.** Lần đặt thứ tư trả `409 too_many_pending_orders`.
   Nếu không giới hạn, một người có thể khóa hết hàng bằng các đơn không thanh toán.
@@ -593,9 +598,9 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | GET | `/products` | Anonymous | Chỉ sản phẩm hiển thị được; `q`, `categoryId`, `brand`, `minPrice`, `maxPrice`, `sort` (`newest`, `priceAsc`, `priceDesc`; `relevance` khi có `q`), `page`, `pageSize`; có cache |
 | GET | `/products/{slug}` | Anonymous | Sản phẩm và các SKU; cache 60 giây |
 | GET | `/products/{slug}/stock-status` | Anonymous | Trạng thái hàng của từng SKU đang bán, không có con số (§7.1); cache ≤ 10 giây từ W4-06 |
-| GET | `/cart` | Customer | |
-| PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }` |
-| DELETE | `/cart/items/{skuId}` | Customer | |
+| GET | `/cart` | Customer | Cả giỏ, không phân trang (tối đa 20 dòng, §7.6); giá và trạng thái hàng hiện tại |
+| PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }`: đặt số lượng (1–5); trả về giỏ |
+| DELETE | `/cart/items/{skuId}` | Customer | Trả về giỏ; SKU không có trong giỏ không phải lỗi |
 | POST | `/orders` | Customer | Header `Idempotency-Key`; có rate limit |
 | GET | `/orders` | Customer | Chỉ đơn của mình |
 | GET | `/orders/{id}` | Customer | Chỉ đơn của mình; nếu không → `404` |
@@ -643,7 +648,7 @@ tồn tại, sai mật khẩu và tài khoản bị khóa trả lời giống h�
 `category_not_found` (400, danh mục trong body không tồn tại), `invalid_category_parent` (400, vi phạm quy tắc danh mục
 tối đa hai cấp), `warehouse_code_taken` (409, mã kho đã tồn tại), `warehouse_not_found` (400, kho trong body không tồn tại),
 `sku_not_found` (400, có SKU trong body không tồn tại), `stock_item_not_found` (400, điều chỉnh cho cặp SKU–kho chưa có
-stock item).
+stock item), `cart_full` (409, thêm SKU mới vào giỏ đã có 20 dòng).
 
 **Định dạng phản hồi**
 
@@ -1114,6 +1119,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-02 | Tổng quan tồn kho và sổ kho (W2-05): màn hình chỉ đọc cần dữ liệu của nhiều module được ghép trong `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); các hàm đầu tiên của service public `IInventoryService`, `ICatalogService`, `IIdentityService` (§5.2); sổ kho luôn đọc một stock item, mới nhất trước, với cursor mờ; tổng quan phân trang theo số trang, sắp theo `Available` tăng dần, có bộ lọc sắp hết (`Available ≤ 5`, kể cả 0); thêm Low-stock item và Stock overview vào `GLOSSARY.md`; sửa dòng seed trong `CLAUDE.md` §9 (#48) | Chủ dự án |
 | 2026-12-02 | Trạng thái hàng (W2-06): theo từng SKU, từ tổng hàng khả dụng ở các kho đang hoạt động; `OutOfStock` cả khi không kho nào có SKU đó (`GLOSSARY.md`); endpoint không trả con số; cache ≤ 10 giây chuyển sang W4-06 cùng phần cache catalog khác (§9, §14) (#51) | Chủ dự án |
 | 2026-12-02 | Giao diện kho trong admin (W2-07): thêm endpoint tìm SKU `GET /admin/skus` cho nhân viên (§9), vì nhân viên kho không đọc được danh sách sản phẩm nhưng phải chọn SKU khi nhập kho; trang admin hiển thị theo vai trò, nhân viên kho vào thẳng tổng quan tồn kho (§12.2); làm thành hai PR trong một issue (#54) | Chủ dự án |
+| 2026-12-03 | Giỏ hàng (W3-01): mỗi khách một giỏ, giữ tới khi đặt hàng, chỉ dùng giá hiện tại (`GLOSSARY.md`: Cart, Cart line); tối đa 20 dòng, mã lỗi `cart_full` (§7.6, §9); được thêm SKU hết hàng; dòng có SKU hoặc sản phẩm bị ngừng bán vẫn ở lại, đánh dấu không còn bán và không tính vào tổng; PUT và DELETE trả về giỏ; `GetSkusForCheckoutAsync` có từ W3-01 (§5.2) (#58) | Chủ dự án |
 
 ---
 

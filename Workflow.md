@@ -141,7 +141,7 @@ without any cross-site configuration. In development, the Vite dev-server proxy 
 | Module | Owns | Public service for other modules |
 |---|---|---|
 | **Identity** | Users, roles, sign-in | `ICurrentUser` (id, role); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
-| **Catalog** | Categories, products, SKUs, prices, search | `ICatalogService`: `GetSkusForCheckoutAsync(ids)`, `GetSkuSummariesAsync(ids)` (W2-05) |
+| **Catalog** | Categories, products, SKUs, prices, search | `ICatalogService`: `GetSkusForCheckoutAsync(ids)` (W3-01, also used by checkout), `GetSkuSummariesAsync(ids)` (W2-05) |
 | **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
 | **Ordering** | Carts, orders, order lines, order status machine | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
 | **Payment** | Payments, webhook handling, mock gateway | — |
@@ -349,6 +349,7 @@ The payment deadline is stored on the order (`orders.ExpiresAt`), not on the res
 | skus | unique `SkuCode`; `(ProductId)` | Product detail, checkout |
 | stock_items | unique `(SkuId, WarehouseId)`; `(WarehouseId)` | Reservation, stock overview |
 | stock_movements | `(SkuId, WarehouseId, CreatedAt, Id)` | Ledger page (keyset pagination) |
+| carts | unique `CustomerId` | Cart lookup, one cart per customer |
 | stock_reservations | `(OrderId)` | Release / commit / ship |
 | orders | unique `OrderNumber`; unique `(CustomerId, IdempotencyKey)`; `(CustomerId, CreatedAt DESC)`; `(Status, CreatedAt)`; partial `(ExpiresAt) WHERE Status = 'PendingPayment'` | My orders, admin list, **expiry job** |
 | order_lines | `(OrderId)` | Order detail |
@@ -440,9 +441,13 @@ PendingPayment ─┼──────────► Expired   (payment deadli
 
 ### 7.6 Cart
 
-- One cart per customer; 1–5 units per line.
-- Adding to the cart does **not** reserve stock.
+- One cart per customer, created by the first item put into it; 1–5 units per line; at most **20 lines** per cart.
+  Adding a 21st SKU returns `409 cart_full`, so the cart is always returned whole, without pages.
+- Adding to the cart does **not** reserve stock. Out-of-stock SKUs may be added; the cart shows their stock status.
 - The cart shows current prices and stock status; checkout re-validates everything.
+- A SKU that does not exist or cannot be ordered (inactive SKU or product) cannot be added: `404`.
+  A line whose SKU or product was deactivated after it was added stays in the cart, marked unavailable and left out
+  of the total, until the customer removes it; its quantity can no longer be changed.
 - After a successful checkout, the ordered items are removed from the cart **in the same transaction**.
 - **A customer may have at most 3 `PendingPayment` orders.** A fourth checkout returns `409 too_many_pending_orders`.
   Without this limit, one user could lock up all stock with unpaid orders.
@@ -594,9 +599,9 @@ category tree is small, created by hand and needed whole for the storefront menu
 | GET | `/products` | Anonymous | Visible products only; `q`, `categoryId`, `brand`, `minPrice`, `maxPrice`, `sort` (`newest`, `priceAsc`, `priceDesc`; `relevance` with `q`), `page`, `pageSize`; cached |
 | GET | `/products/{slug}` | Anonymous | Product and its SKUs; cached 60 s |
 | GET | `/products/{slug}/stock-status` | Anonymous | Stock status of each active SKU, no quantities (§7.1); cached ≤ 10 s from W4-06 |
-| GET | `/cart` | Customer | |
-| PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }` |
-| DELETE | `/cart/items/{skuId}` | Customer | |
+| GET | `/cart` | Customer | Whole cart, not paginated (at most 20 lines, §7.6); current prices and stock status |
+| PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }`: sets the quantity (1–5); returns the cart |
+| DELETE | `/cart/items/{skuId}` | Customer | Returns the cart; a SKU not in the cart is not an error |
 | POST | `/orders` | Customer | `Idempotency-Key` header; rate limited |
 | GET | `/orders` | Customer | Own orders only |
 | GET | `/orders/{id}` | Customer | Own order only; otherwise `404` |
@@ -644,7 +649,7 @@ wrong password and locked account all look the same), `csrf_header_missing` (403
 `category_not_found` (400, the category in the request body does not exist), `invalid_category_parent` (400, breaks the
 two-level category rule), `warehouse_code_taken` (409, the warehouse code already exists), `warehouse_not_found` (400, the
 warehouse in the request body does not exist), `sku_not_found` (400, a SKU in the request body does not exist), `stock_item_not_found` (400, an adjustment for a SKU and
-warehouse that have no stock item).
+warehouse that have no stock item), `cart_full` (409, a new SKU for a cart that already has 20 lines).
 
 **Response shapes**
 
@@ -1113,6 +1118,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-02 | Stock overview and ledger (W2-05): read-only views that need several modules' data are composed in `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); first public module services `IInventoryService`, `ICatalogService`, `IIdentityService` methods (§5.2); the ledger always reads one stock item, newest first, with an opaque cursor; the overview is page-based, ordered by `Available` ascending, with a low-stock filter (`Available ≤ 5`, 0 included); Low-stock item and Stock overview added to `GLOSSARY.md`; `CLAUDE.md` §9 seed line updated (#48) | Project owner |
 | 2026-12-02 | Stock status (W2-06): per SKU, from the units available in all active warehouses together; `OutOfStock` also when no warehouse has the SKU (`GLOSSARY.md`); the endpoint returns no quantities; its ≤ 10 s cache moves to W4-06 with the other catalog caching (§9, §14) (#51) | Project owner |
 | 2026-12-02 | Admin stock UI (W2-07): new staff-readable SKU lookup `GET /admin/skus` (§9), because Warehouse staff cannot read the product list but must pick SKUs for goods receipts; admin pages shown by role, Warehouse staff land on the stock overview (§12.2); delivered as two PRs under one issue (#54) | Project owner |
+| 2026-12-03 | Cart (W3-01): one cart per customer kept until checkout, current prices only (`GLOSSARY.md`: Cart, Cart line); at most 20 lines, error code `cart_full` (§7.6, §9); out-of-stock SKUs may be added; lines whose SKU or product was deactivated stay, marked unavailable and outside the total; PUT and DELETE return the cart; `GetSkusForCheckoutAsync` arrives in W3-01 (§5.2) (#58) | Project owner |
 
 ---
 
