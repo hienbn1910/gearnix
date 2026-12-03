@@ -202,6 +202,35 @@ public sealed class ProductRepository(AppDbContext dbContext)
             .Join(dbContext.Products, s => s.ProductId, p => p.Id, (s, p) => new SkuSummary(s.Id, s.SkuCode, p.Name))
             .ToListAsync(cancellationToken);
 
+    /// <summary>
+    /// One page of SKUs whose code starts with <paramref name="codePrefix"/> (stored form: upper case) or whose
+    /// product's normalized name contains <paramref name="normalizedName"/>, with their product, and the number of
+    /// matches. A SKU whose code equals <paramref name="codePrefix"/> comes first, then by product name and SKU code.
+    /// </summary>
+    public async Task<(IReadOnlyList<SkuLookupItem> Items, int TotalCount)> LookUpSkusPageAsync(
+        string codePrefix, string normalizedName, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        // The code test can use the unique SKU code index (a prefix), the name test the trigram index (§10).
+        var codePattern = EscapeLike(codePrefix) + "%";
+        var namePattern = "%" + EscapeLike(normalizedName) + "%";
+        var query = dbContext.Skus.AsNoTracking()
+            .Join(dbContext.Products, s => s.ProductId, p => p.Id, (s, p) => new { Sku = s, Product = p })
+            .Where(x => EF.Functions.Like(x.Sku.SkuCode, codePattern, LikeEscape)
+                || EF.Functions.Like(x.Product.NameNormalized, namePattern, LikeEscape));
+
+        var totalCount = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(x => x.Sku.SkuCode == codePrefix) // a code typed in full picks that SKU first
+            .ThenBy(x => x.Product.Name)
+            .ThenBy(x => x.Sku.SkuCode) // codes are unique, so the order is stable across pages
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new SkuLookupItem(
+                x.Sku.Id, x.Sku.SkuCode, x.Product.Name, x.Sku.VariantName, x.Sku.IsActive, x.Product.IsActive))
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
+    }
+
     /// <summary>The product, tracked so that changes to it are saved.</summary>
     public Task<Product?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         dbContext.Products.SingleOrDefaultAsync(p => p.Id == id, cancellationToken);

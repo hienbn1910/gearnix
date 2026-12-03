@@ -40,6 +40,18 @@ public sealed class ProductService(
         return new PagedResponse<StorefrontProductListItem>(items, page.Page, page.PageSize, totalCount);
     }
 
+    /// <summary>The SKU lookup of the staff screens (Workflow.md §9). The query has passed its validator.</summary>
+    public async Task<PagedResponse<SkuLookupItem>> LookUpSkusAsync(
+        PageRequest page, SkuLookupQuery query, CancellationToken cancellationToken)
+    {
+        var text = (query.Q ?? "").Trim();
+        // SKU codes are stored upper case (Sku.NormalizeCode), so the typed start is compared the same way.
+        // Product names are compared in their normalized form, so "doc quyen" finds "Độc Quyền" (§10).
+        var (items, totalCount) = await products.LookUpSkusPageAsync(
+            Sku.NormalizeCode(text), VietnameseText.Normalize(text), page.Page, page.PageSize, cancellationToken);
+        return new PagedResponse<SkuLookupItem>(items, page.Page, page.PageSize, totalCount);
+    }
+
     /// <summary>A product the storefront hides gets the same 404 as one that does not exist.</summary>
     public async Task<Result<StorefrontProduct>> GetVisibleAsync(string slug, CancellationToken cancellationToken) =>
         await products.GetVisibleBySlugAsync(slug, cancellationToken) is { } product ? product : CatalogErrors.NotFound;
