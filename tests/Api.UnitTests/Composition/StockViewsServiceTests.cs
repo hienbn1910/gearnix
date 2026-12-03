@@ -64,6 +64,10 @@ public sealed class StockViewsServiceTests
                 new[] { new SkuSummary(KnownSku, "NOVAX-128-BLK", "Nova X 5G") }
                     .Where(s => skuIds.Contains(s.SkuId))
                     .ToDictionary(s => s.SkuId));
+
+        public Task<IReadOnlyDictionary<Guid, CheckoutSku>> GetSkusForCheckoutAsync(
+            IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class NoIdentity : IIdentityService
