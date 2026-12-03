@@ -41,6 +41,9 @@ export function AdminLayout({ user, children }: Props) {
               <NavLink to="/stock" className={navClass}>
                 Tồn kho
               </NavLink>
+              <NavLink to="/stock/receipts/new" className={navClass}>
+                Nhập kho
+              </NavLink>
             </nav>
           </div>
           <div className="flex flex-wrap items-center gap-3">

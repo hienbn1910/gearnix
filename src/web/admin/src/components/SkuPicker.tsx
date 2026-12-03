@@ -16,13 +16,16 @@ type Props = {
   label: string
   value: PickedSku | undefined
   onChange: (sku: SkuLookupItem | undefined) => void
+  /** SKUs that may not be chosen here, e.g. those already on another goods receipt line. */
+  excludedSkuIds?: readonly string[]
+  error?: string
 }
 
 /**
  * Find a SKU by the start of its code or part of its product name (GET /api/admin/skus), then pick it.
  * A combobox: type, move with the arrow keys, choose with Enter or a click, close with Escape.
  */
-export function SkuPicker({ id, label, value, onChange }: Props) {
+export function SkuPicker({ id, label, value, onChange, excludedSkuIds = [], error }: Props) {
   const listId = useId()
   const inputRef = useRef<HTMLInputElement>(null)
   const changeRef = useRef<HTMLButtonElement>(null)
@@ -51,7 +54,14 @@ export function SkuPicker({ id, label, value, onChange }: Props) {
       apiFetch<SkuLookupResponse>(`/api/admin/skus?${new URLSearchParams({ q: search }).toString()}`, { signal }),
     enabled: search.length >= minLength,
   })
-  const options = results.data?.items ?? []
+  const found = results.data?.items ?? []
+  const options = found.filter((sku) => !excludedSkuIds.includes(sku.skuId))
+  const errorId = `${id}-error`
+  const errorText = error && (
+    <p id={errorId} className="mt-1 text-sm text-danger">
+      {error}
+    </p>
+  )
 
   const choose = (sku: SkuLookupItem) => {
     focusNext.current = 'change'
@@ -98,6 +108,7 @@ export function SkuPicker({ id, label, value, onChange }: Props) {
             Đổi
           </button>
         </div>
+        {errorText}
       </div>
     )
   }
@@ -119,6 +130,8 @@ export function SkuPicker({ id, label, value, onChange }: Props) {
         aria-expanded={showList}
         aria-controls={showList ? listId : undefined}
         aria-autocomplete="list"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
         aria-activedescendant={showList && options[active] ? `${listId}-${active}` : undefined}
         value={text}
         onChange={(event) => {
@@ -128,7 +141,7 @@ export function SkuPicker({ id, label, value, onChange }: Props) {
         }}
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
-        className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2"
+        className={`mt-1 w-full rounded-md border bg-white px-3 py-2 ${error ? 'border-danger' : 'border-border'}`}
       />
       {showList && (
         <ul
@@ -139,7 +152,11 @@ export function SkuPicker({ id, label, value, onChange }: Props) {
         >
           {results.isPending && <li className="p-2 text-muted">Đang tìm…</li>}
           {results.isError && <li className="p-2 text-danger">{errorMessage(results.error)}</li>}
-          {results.isSuccess && options.length === 0 && <li className="p-2 text-muted">Không tìm thấy SKU phù hợp.</li>}
+          {results.isSuccess && options.length === 0 && (
+            <li className="p-2 text-muted">
+              {found.length === 0 ? 'Không tìm thấy SKU phù hợp.' : 'Các SKU tìm thấy đều đã có ở dòng khác.'}
+            </li>
+          )}
           {options.map((sku, index) => (
             <li
               key={sku.skuId}
@@ -162,6 +179,7 @@ export function SkuPicker({ id, label, value, onChange }: Props) {
           ))}
         </ul>
       )}
+      {errorText}
     </div>
   )
 }

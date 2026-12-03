@@ -1,6 +1,8 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { apiFetch } from '../api/client'
+import { Roles } from '../auth/roles'
+import { useCurrentUser } from '../auth/useCurrentUser'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { Pagination } from '../components/Pagination'
 import { SkuPicker } from '../components/SkuPicker'
@@ -8,6 +10,7 @@ import { WarehouseSelect } from '../components/WarehouseSelect'
 import {
   type StockFilters,
   type StockOverviewResponse,
+  adjustmentPath,
   ledgerPath,
   readStockFilters,
   stockKeys,
@@ -28,6 +31,8 @@ export function StockPage() {
   const location = useLocation()
   const filters = readStockFilters(searchParams)
   const warehouses = useAllWarehouses()
+  // Only Admins adjust stock (separation of duties); the API checks it again.
+  const isAdmin = useCurrentUser().data?.role === Roles.admin
 
   const stock = useQuery({
     queryKey: stockKeys.overview(filters),
@@ -132,6 +137,15 @@ export function StockPage() {
                         >
                           Sổ kho
                         </Link>
+                        {isAdmin && (
+                          <Link
+                            to={adjustmentPath(item.skuId, item.warehouseId)}
+                            className="ml-3 text-primary underline hover:text-primary-hover"
+                            aria-label={`Điều chỉnh ${item.skuCode} tại ${item.warehouseCode}`}
+                          >
+                            Điều chỉnh
+                          </Link>
+                        )}
                       </td>
                     </tr>
                   ))}

@@ -74,3 +74,8 @@ export function toStockApiQuery(filters: StockFilters): string {
 export function ledgerPath(skuId: string, warehouseId: string): string {
   return `/stock/ledger?${new URLSearchParams({ skuId, warehouseId }).toString()}`
 }
+
+/** The adjustment form of one stock item (Admin only). */
+export function adjustmentPath(skuId: string, warehouseId: string): string {
+  return `/stock/adjust?${new URLSearchParams({ skuId, warehouseId }).toString()}`
+}
