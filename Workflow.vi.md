@@ -606,6 +606,7 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Xóa cache catalog |
 | GET/POST/PUT | `/admin/warehouses[...]` | Admin (GET: cả WarehouseStaff) | |
+| GET | `/admin/skus` | WarehouseStaff, Admin | Tìm SKU cho các trang của nhân viên: `q` (2–100 ký tự) khớp phần đầu mã SKU hoặc một phần tên sản phẩm (bỏ qua dấu); phân trang theo số trang; có cả SKU ngừng bán; không có giá |
 | GET | `/admin/stock` | WarehouseStaff, Admin | Tổng quan tồn kho, phân trang theo số trang; lọc theo kho, SKU, stock item sắp hết; sắp theo `Available` tăng dần (ADR 0011) |
 | POST | `/admin/stock/receipts` | WarehouseStaff, Admin | |
 | POST | `/admin/stock/adjustments` | Admin | Bắt buộc có lý do |
@@ -842,6 +843,8 @@ Mọi request thay đổi dữ liệu đều gửi header `X-CSRF: 1`, cài mộ
 | Sổ biến động (theo SKU/kho) | WarehouseStaff, Admin |
 | Danh sách đơn kèm thao tác Xuất kho / Hoàn tất | WarehouseStaff, Admin |
 
+Trang được hiển thị theo vai trò: nhân viên kho thấy Tồn kho và Nhập kho, trang đầu tiên là tổng quan tồn kho; Admin thấy mọi trang, trang đầu tiên là Sản phẩm. Trang không thuộc vai trò của người dùng thì hiện thông báo không có quyền (API vẫn kiểm tra mọi request).
+
 Quy tắc giao diện: xử lý trạng thái đang tải, rỗng và lỗi; thông báo rõ ràng cho `409` (hết hàng, sai trạng thái) và `429`.
 Thiết kế đơn giản (Tailwind); không tốn thời gian cho animation.
 
@@ -964,7 +967,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] **W2-04** (#45) Điều chỉnh tồn kho (chỉ Admin, bắt buộc lý do, không giảm xuống dưới `Reserved`).
 - [x] **W2-05** (#48) Tổng quan tồn kho và truy vấn sổ biến động (phân trang keyset).
 - [x] **W2-06** (#51) Endpoint trạng thái hàng (`InStock` / `LowStock` / `OutOfStock`) và hiển thị ở trang chi tiết sản phẩm.
-- [ ] **W2-07** Giao diện admin: kho, tổng quan tồn kho, form nhập kho, form điều chỉnh, trang sổ biến động.
+- [ ] **W2-07** (#54) Giao diện admin: kho, tổng quan tồn kho, form nhập kho, form điều chỉnh, trang sổ biến động.
 
 ### Tuần 3 — Giỏ hàng và đặt hàng
 
@@ -1110,6 +1113,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-02 | Điều chỉnh tồn kho (W2-04): mỗi request một stock item, gửi số chênh lệch (không gửi tổng mới); điều chỉnh không bao giờ tạo stock item, mã lỗi `stock_item_not_found` (§9); không log lý do; làm rõ thuật ngữ Adjustment (`GLOSSARY.md`); test được đặt `Reserved` trực tiếp cho tới khi có giữ hàng (`CLAUDE.md` §8) (#45) | Chủ dự án |
 | 2026-12-02 | Tổng quan tồn kho và sổ kho (W2-05): màn hình chỉ đọc cần dữ liệu của nhiều module được ghép trong `src/Api/Composition/` (ADR 0011; §5.3, `Rule.md` §2); các hàm đầu tiên của service public `IInventoryService`, `ICatalogService`, `IIdentityService` (§5.2); sổ kho luôn đọc một stock item, mới nhất trước, với cursor mờ; tổng quan phân trang theo số trang, sắp theo `Available` tăng dần, có bộ lọc sắp hết (`Available ≤ 5`, kể cả 0); thêm Low-stock item và Stock overview vào `GLOSSARY.md`; sửa dòng seed trong `CLAUDE.md` §9 (#48) | Chủ dự án |
 | 2026-12-02 | Trạng thái hàng (W2-06): theo từng SKU, từ tổng hàng khả dụng ở các kho đang hoạt động; `OutOfStock` cả khi không kho nào có SKU đó (`GLOSSARY.md`); endpoint không trả con số; cache ≤ 10 giây chuyển sang W4-06 cùng phần cache catalog khác (§9, §14) (#51) | Chủ dự án |
+| 2026-12-02 | Giao diện kho trong admin (W2-07): thêm endpoint tìm SKU `GET /admin/skus` cho nhân viên (§9), vì nhân viên kho không đọc được danh sách sản phẩm nhưng phải chọn SKU khi nhập kho; trang admin hiển thị theo vai trò, nhân viên kho vào thẳng tổng quan tồn kho (§12.2); làm thành hai PR trong một issue (#54) | Chủ dự án |
 
 ---
 
