@@ -3,10 +3,9 @@ import { Link, useSearchParams } from 'react-router'
 import { apiFetch, type components } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { formatDateTime } from '../lib/dates'
-import { isUuid } from '../inventory/stockFilters'
+import { type StockOverviewResponse, isUuid, stockKeys } from '../inventory/stockFilters'
 import { NotFoundPage } from './NotFoundPage'
 
-type StockOverviewResponse = components['schemas']['PagedResponseOfStockOverviewItem']
 type LedgerPage = components['schemas']['KeysetResponseOfStockLedgerItem']
 type MovementType = components['schemas']['StockMovementType']
 
@@ -35,7 +34,7 @@ export function StockLedgerPage() {
 function Ledger({ skuId, warehouseId }: { skuId: string; warehouseId: string }) {
   // The header (SKU and warehouse names) comes from the stock overview filtered to this one stock item.
   const stockItem = useQuery({
-    queryKey: ['admin', 'stock', { skuId, warehouseId, lowStock: false, page: 1 }],
+    queryKey: stockKeys.item(skuId, warehouseId),
     queryFn: ({ signal }) =>
       apiFetch<StockOverviewResponse>(
         `/api/admin/stock?${new URLSearchParams({ skuId, warehouseId, page: '1', pageSize: '1' }).toString()}`,
@@ -45,7 +44,7 @@ function Ledger({ skuId, warehouseId }: { skuId: string; warehouseId: string }) 
   const item = stockItem.data?.items[0]
 
   const movements = useInfiniteQuery({
-    queryKey: ['admin', 'stock', 'movements', skuId, warehouseId],
+    queryKey: stockKeys.movements(skuId, warehouseId),
     queryFn: ({ pageParam, signal }) => {
       const query = new URLSearchParams({ skuId, warehouseId })
       if (pageParam !== null) query.set('cursor', pageParam)

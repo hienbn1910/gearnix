@@ -1,3 +1,18 @@
+import type { components } from '../api/client'
+
+export type StockOverviewResponse = components['schemas']['PagedResponseOfStockOverviewItem']
+
+/**
+ * Query keys of the stock screens, under one prefix: any stock change invalidates `adminStockKey` and refreshes them
+ * all. Each kind of request has its own segment, so two requests never share a cache entry.
+ */
+export const adminStockKey = ['admin', 'stock'] as const
+export const stockKeys = {
+  overview: (filters: StockFilters) => [...adminStockKey, 'overview', filters] as const,
+  item: (skuId: string, warehouseId: string) => [...adminStockKey, 'item', skuId, warehouseId] as const,
+  movements: (skuId: string, warehouseId: string) => [...adminStockKey, 'movements', skuId, warehouseId] as const,
+}
+
 // The stock overview's filters and page live in the address bar, like the product list's, so refresh, Back and
 // shared links keep them. Anything invalid in the address is dropped.
 
@@ -30,12 +45,18 @@ export function readStockFilters(params: URLSearchParams): StockFilters {
   }
 }
 
-/** The address query string for these filters, without default values. */
-export function writeStockFilters(filters: StockFilters): string {
+/** The filters that are set; the address and the API use the same names. */
+function filterParams(filters: StockFilters): URLSearchParams {
   const params = new URLSearchParams()
   if (filters.warehouseId) params.set('warehouseId', filters.warehouseId)
   if (filters.skuId) params.set('skuId', filters.skuId)
   if (filters.lowStock) params.set('lowStock', 'true')
+  return params
+}
+
+/** The address query string for these filters, without default values. */
+export function writeStockFilters(filters: StockFilters): string {
+  const params = filterParams(filters)
   if (filters.page > 1) params.set('page', String(filters.page))
   const query = params.toString()
   return query === '' ? '' : `?${query}`
@@ -43,10 +64,7 @@ export function writeStockFilters(filters: StockFilters): string {
 
 /** The `GET /api/admin/stock` query string. */
 export function toStockApiQuery(filters: StockFilters): string {
-  const params = new URLSearchParams()
-  if (filters.warehouseId) params.set('warehouseId', filters.warehouseId)
-  if (filters.skuId) params.set('skuId', filters.skuId)
-  if (filters.lowStock) params.set('lowStock', 'true')
+  const params = filterParams(filters)
   params.set('page', String(filters.page))
   params.set('pageSize', String(stockPageSize))
   return params.toString()

@@ -210,7 +210,8 @@ public sealed class ProductRepository(AppDbContext dbContext)
     public async Task<(IReadOnlyList<SkuLookupItem> Items, int TotalCount)> LookUpSkusPageAsync(
         string codePrefix, string normalizedName, int page, int pageSize, CancellationToken cancellationToken)
     {
-        // The code test can use the unique SKU code index (a prefix), the name test the trigram index (§10).
+        // No index serves this OR across two tables, so PostgreSQL scans the SKUs: fine at the catalog's size (hundreds
+        // of SKUs); load tests (W4-07) would show if it ever needs a text_pattern_ops index on sku_code.
         var codePattern = EscapeLike(codePrefix) + "%";
         var namePattern = "%" + EscapeLike(normalizedName) + "%";
         var query = dbContext.Skus.AsNoTracking()

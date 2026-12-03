@@ -1,12 +1,10 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { apiFetch, type components } from '../api/client'
+import { apiFetch } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { Pagination } from '../components/Pagination'
 import { WarehouseForm } from '../components/WarehouseForm'
-import { type Warehouse, adminWarehousesKey } from '../inventory/warehouses'
-
-type WarehouseListResponse = components['schemas']['PagedResponseOfWarehouseResponse']
+import { type Warehouse, type WarehouseListResponse, adminWarehousesKey } from '../inventory/warehouses'
 
 const pageSize = 20
 

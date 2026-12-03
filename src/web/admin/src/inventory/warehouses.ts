@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { apiFetch, type components } from '../api/client'
 
 export type Warehouse = components['schemas']['WarehouseResponse']
-type WarehouseListResponse = components['schemas']['PagedResponseOfWarehouseResponse']
+export type WarehouseListResponse = components['schemas']['PagedResponseOfWarehouseResponse']
 
 /** The API's largest page. Warehouses are few (three in the demo), so one page holds them all for the selects. */
 export const warehousePageSize = 100

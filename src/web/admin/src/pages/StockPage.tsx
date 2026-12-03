@@ -1,22 +1,22 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router'
-import { apiFetch, type components } from '../api/client'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { apiFetch } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { Pagination } from '../components/Pagination'
 import { SkuPicker } from '../components/SkuPicker'
 import { WarehouseSelect } from '../components/WarehouseSelect'
 import {
   type StockFilters,
+  type StockOverviewResponse,
   ledgerPath,
   readStockFilters,
+  stockKeys,
   stockPageSize,
   toStockApiQuery,
   writeStockFilters,
 } from '../inventory/stockFilters'
 import { skuLabel } from '../inventory/skus'
 import { useAllWarehouses } from '../inventory/warehouses'
-
-type StockOverviewResponse = components['schemas']['PagedResponseOfStockOverviewItem']
 
 /**
  * The stock overview (Warehouse staff and Admins): exact quantities per SKU and warehouse, least available first
@@ -25,22 +25,29 @@ type StockOverviewResponse = components['schemas']['PagedResponseOfStockOverview
 export function StockPage() {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const filters = readStockFilters(searchParams)
   const warehouses = useAllWarehouses()
 
   const stock = useQuery({
-    queryKey: ['admin', 'stock', filters],
+    queryKey: stockKeys.overview(filters),
     queryFn: ({ signal }) => apiFetch<StockOverviewResponse>(`/api/admin/stock?${toStockApiQuery(filters)}`, { signal }),
     placeholderData: keepPreviousData,
   })
 
-  // Any filter change goes back to page 1.
-  const apply = (changes: Partial<StockFilters>) =>
-    void navigate({ search: writeStockFilters({ ...filters, ...changes, page: changes.page ?? 1 }) })
+  // Any filter change goes back to page 1. The chosen SKU's label travels in the navigation state, because the
+  // address holds only its id; it is kept while other filters change.
+  const pickedLabel = (location.state as { skuLabel?: string } | null)?.skuLabel
+  const apply = (changes: Partial<StockFilters>, skuLabelForState = pickedLabel) =>
+    void navigate(
+      { search: writeStockFilters({ ...filters, ...changes, page: changes.page ?? 1 }) },
+      { state: { skuLabel: skuLabelForState } },
+    )
 
   const totalPages = stock.data ? Math.ceil(Number(stock.data.totalCount) / stockPageSize) : 0
-  // The address holds only the SKU id; its name is read from the rows it filters (all rows are that SKU).
+  // After a reload the label is gone; the rows it filters then name the SKU (all rows are that SKU).
   const filteredSku = stock.data?.items.find((item) => item.skuId === filters.skuId)
+  const filterLabel = pickedLabel ?? (filteredSku ? skuLabel(filteredSku) : 'SKU đã chọn')
 
   return (
     <div>
@@ -62,9 +69,9 @@ export function StockPage() {
           value={
             filters.skuId === undefined
               ? undefined
-              : { skuId: filters.skuId, label: filteredSku ? skuLabel(filteredSku) : 'SKU đã chọn' }
+              : { skuId: filters.skuId, label: filterLabel }
           }
-          onChange={(sku) => apply({ skuId: sku?.skuId })}
+          onChange={(sku) => apply({ skuId: sku?.skuId }, sku ? skuLabel(sku) : undefined)}
         />
         <label className="flex items-center gap-2 py-2">
           <input type="checkbox" checked={filters.lowStock} onChange={(e) => apply({ lowStock: e.target.checked })} />

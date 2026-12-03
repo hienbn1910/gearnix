@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { type KeyboardEvent, useEffect, useId, useState } from 'react'
+import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
 import { apiFetch, type components } from '../api/client'
 import type { PickedSku, SkuLookupItem } from '../inventory/skus'
 import { errorMessage } from '../lib/messages'
@@ -16,17 +16,18 @@ type Props = {
   label: string
   value: PickedSku | undefined
   onChange: (sku: SkuLookupItem | undefined) => void
-  /** SKU ids that may not be chosen here (e.g. already on another receipt line). */
-  excludedSkuIds?: ReadonlySet<string>
-  error?: string
 }
 
 /**
  * Find a SKU by the start of its code or part of its product name (GET /api/admin/skus), then pick it.
  * A combobox: type, move with the arrow keys, choose with Enter or a click, close with Escape.
  */
-export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }: Props) {
+export function SkuPicker({ id, label, value, onChange }: Props) {
   const listId = useId()
+  const inputRef = useRef<HTMLInputElement>(null)
+  const changeRef = useRef<HTMLButtonElement>(null)
+  // Where focus goes after a choice: the element the user was on disappears, so it must not fall to the page.
+  const focusNext = useRef<'input' | 'change'>(undefined)
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   const [open, setOpen] = useState(false)
@@ -38,6 +39,12 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
     return () => window.clearTimeout(timer)
   }, [text])
 
+  useEffect(() => {
+    if (focusNext.current === 'change') changeRef.current?.focus()
+    if (focusNext.current === 'input') inputRef.current?.focus()
+    focusNext.current = undefined
+  }, [value])
+
   const results = useQuery({
     queryKey: ['admin', 'skus', search],
     queryFn: ({ signal }) =>
@@ -47,7 +54,7 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
   const options = results.data?.items ?? []
 
   const choose = (sku: SkuLookupItem) => {
-    if (excludedSkuIds?.has(sku.skuId)) return
+    focusNext.current = 'change'
     onChange(sku)
     setText('')
     setSearch('')
@@ -58,7 +65,7 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       setOpen(true)
-      setActive((index) => Math.min(index + 1, options.length - 1))
+      setActive((index) => Math.max(0, Math.min(index + 1, options.length - 1)))
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
       setActive((index) => Math.max(index - 1, 0))
@@ -70,7 +77,6 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
     }
   }
 
-  const errorId = `${id}-error`
   const showList = open && search.length >= minLength
 
   if (value !== undefined) {
@@ -80,8 +86,12 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
         <div className="mt-1 flex items-center gap-2 rounded-md border border-border bg-white px-3 py-2">
           <span className="flex-1">{value.label}</span>
           <button
+            ref={changeRef}
             type="button"
-            onClick={() => onChange(undefined)}
+            onClick={() => {
+              focusNext.current = 'input'
+              onChange(undefined)
+            }}
             className="text-sm text-primary underline hover:text-primary-hover"
             aria-label={`Bỏ chọn ${value.label}`}
           >
@@ -98,6 +108,7 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
         {label}
       </label>
       <input
+        ref={inputRef}
         id={id}
         name={id}
         type="search"
@@ -106,11 +117,9 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
         maxLength={maxLength}
         placeholder="Mã SKU hoặc tên sản phẩm (ít nhất 2 ký tự)"
         aria-expanded={showList}
-        aria-controls={listId}
+        aria-controls={showList ? listId : undefined}
         aria-autocomplete="list"
         aria-activedescendant={showList && options[active] ? `${listId}-${active}` : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
         value={text}
         onChange={(event) => {
           setText(event.target.value)
@@ -119,7 +128,7 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
         }}
         onKeyDown={onKeyDown}
         onBlur={() => setOpen(false)}
-        className={`mt-1 w-full rounded-md border bg-white px-3 py-2 ${error ? 'border-danger' : 'border-border'}`}
+        className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2"
       />
       {showList && (
         <ul
@@ -131,37 +140,27 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds, error }:
           {results.isPending && <li className="p-2 text-muted">Đang tìm…</li>}
           {results.isError && <li className="p-2 text-danger">{errorMessage(results.error)}</li>}
           {results.isSuccess && options.length === 0 && <li className="p-2 text-muted">Không tìm thấy SKU phù hợp.</li>}
-          {options.map((sku, index) => {
-            const excluded = excludedSkuIds?.has(sku.skuId) ?? false
-            return (
-              <li
-                key={sku.skuId}
-                id={`${listId}-${index}`}
-                role="option"
-                aria-selected={index === active}
-                aria-disabled={excluded || undefined}
-                // mousedown, not click: it runs before the input's blur closes the list.
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  choose(sku)
-                }}
-                className={`cursor-pointer p-2 ${index === active ? 'bg-surface' : ''} ${excluded ? 'text-muted' : ''}`}
-              >
-                <span className="font-medium">{sku.skuCode}</span> — {sku.productName}
-                <span className="text-sm text-muted">
-                  {' '}
-                  ({sku.variantName}){!sku.skuIsActive || !sku.productIsActive ? ' (ngừng bán)' : ''}
-                  {excluded ? ' (đã có ở dòng khác)' : ''}
-                </span>
-              </li>
-            )
-          })}
+          {options.map((sku, index) => (
+            <li
+              key={sku.skuId}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === active}
+              // mousedown, not click: it runs before the input's blur closes the list.
+              onMouseDown={(event) => {
+                event.preventDefault()
+                choose(sku)
+              }}
+              className={`cursor-pointer p-2 ${index === active ? 'bg-surface' : ''}`}
+            >
+              <span className="font-medium">{sku.skuCode}</span> — {sku.productName}
+              <span className="text-sm text-muted">
+                {' '}
+                ({sku.variantName}){!sku.skuIsActive || !sku.productIsActive ? ' (ngừng bán)' : ''}
+              </span>
+            </li>
+          ))}
         </ul>
-      )}
-      {error && (
-        <p id={errorId} className="mt-1 text-sm text-danger">
-          {error}
-        </p>
       )}
     </div>
   )

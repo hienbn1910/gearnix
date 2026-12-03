@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { z } from 'zod'
 import { ApiError, apiFetch, type components } from '../api/client'
+import { adminStockKey } from '../inventory/stockFilters'
 import { type Warehouse, adminWarehousesKey } from '../inventory/warehouses'
 import { type FieldErrors, apiFieldErrors, focusFirstError, zodFieldErrors } from '../lib/forms'
 import { errorMessage } from '../lib/messages'
@@ -52,7 +53,7 @@ export function WarehouseForm({ warehouse, onDone, onCancel }: Props) {
     onSuccess: (saved) => {
       // The stock overview shows warehouse codes and active flags too.
       void queryClient.invalidateQueries({ queryKey: adminWarehousesKey })
-      void queryClient.invalidateQueries({ queryKey: ['admin', 'stock'] })
+      void queryClient.invalidateQueries({ queryKey: adminStockKey })
       onDone(warehouse === undefined ? `Đã thêm kho ${saved.code}.` : `Đã lưu kho ${saved.code}.`)
     },
   })
