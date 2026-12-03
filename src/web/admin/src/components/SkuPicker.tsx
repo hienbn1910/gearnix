@@ -93,11 +93,16 @@ export function SkuPicker({ id, label, value, onChange, excludedSkuIds = [], err
     return (
       <div>
         <span className="block text-sm font-medium">{label}</span>
-        <div className="mt-1 flex items-center gap-2 rounded-md border border-border bg-white px-3 py-2">
+        <div
+          className={`mt-1 flex items-center gap-2 rounded-md border bg-white px-3 py-2 ${error ? 'border-danger' : 'border-border'}`}
+        >
           <span className="flex-1">{value.label}</span>
+          {/* The field's id and error sit on this button, so focusing an error on a chosen SKU lands here. */}
           <button
             ref={changeRef}
+            id={id}
             type="button"
+            aria-describedby={error ? errorId : undefined}
             onClick={() => {
               focusNext.current = 'input'
               onChange(undefined)

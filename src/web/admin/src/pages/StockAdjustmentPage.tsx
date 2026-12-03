@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { z } from 'zod'
 import { ApiError, apiFetch, type components } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { FormField } from '../components/FormField'
 import { adminStockKey, isUuid, ledgerPath } from '../inventory/stockFilters'
 import { useStockItem } from '../inventory/stockItem'
-import { type FieldErrors, apiFieldErrors, focusFirstError } from '../lib/forms'
+import { type FieldErrors, apiFieldErrors, focusFirstError, zodFieldErrors } from '../lib/forms'
 import { errorMessage } from '../lib/messages'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -23,18 +24,23 @@ function parseDelta(text: string): number | undefined {
   return /^[+-]?\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : undefined
 }
 
-function validate(deltaText: string, reason: string): FieldErrors {
-  const errors: FieldErrors = {}
-  const delta = parseDelta(deltaText)
-  if (delta === undefined || delta === 0 || Math.abs(delta) > maxQuantity) {
-    errors.quantityDelta = `Nhập số nguyên khác 0, từ -${maxQuantity.toLocaleString('vi-VN')} đến +${maxQuantity.toLocaleString('vi-VN')}.`
-  }
-  const length = reason.trim().length
-  if (length < reasonMinLength || length > reasonMaxLength) {
-    errors.reason = `Lý do dài từ ${reasonMinLength} đến ${reasonMaxLength} ký tự.`
-  }
-  return errors
-}
+const limit = maxQuantity.toLocaleString('vi-VN')
+
+/** The form's own checks; the API checks the same rules again. Field names match the inputs' ids. */
+const adjustmentSchema = z.object({
+  quantityDelta: z
+    .string()
+    .transform(parseDelta)
+    .refine((delta) => delta !== undefined && delta !== 0 && Math.abs(delta) <= maxQuantity, {
+      message: `Nhập số nguyên khác 0, từ -${limit} đến +${limit}.`,
+    })
+    .transform((delta) => delta!),
+  reason: z
+    .string()
+    .trim()
+    .min(reasonMinLength, `Lý do dài từ ${reasonMinLength} đến ${reasonMaxLength} ký tự.`)
+    .max(reasonMaxLength, `Lý do dài từ ${reasonMinLength} đến ${reasonMaxLength} ký tự.`),
+})
 
 /**
  * Correct one stock item's OnHand after a count (Admin only: separation of duties, Workflow.md §3). Opened from a
@@ -69,16 +75,18 @@ function AdjustmentForm({ skuId, warehouseId }: { skuId: string; warehouseId: st
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (save.isPending) return
-    const fieldErrors = validate(deltaText, reason)
-    setErrors(fieldErrors)
+    const result = adjustmentSchema.safeParse({ quantityDelta: deltaText, reason })
     setFormError(undefined)
-    if (Object.keys(fieldErrors).length > 0) {
+    if (!result.success) {
+      const fieldErrors = zodFieldErrors(result.error)
+      setErrors(fieldErrors)
       focusFirstError(fieldErrors)
       return
     }
+    setErrors({})
 
     save.mutate(
-      { skuId, warehouseId, quantityDelta: parseDelta(deltaText)!, reason: reason.trim() },
+      { skuId, warehouseId, ...result.data },
       {
         onSuccess: () => void navigate(ledgerPath(skuId, warehouseId)),
         onError: async (error) => {
@@ -154,11 +162,9 @@ function AdjustmentForm({ skuId, warehouseId }: { skuId: string; warehouseId: st
           <FormField
             id="quantityDelta"
             label="Số lượng thay đổi (âm để giảm, ví dụ -2)"
-            type="number"
-            inputMode="numeric"
-            step={1}
-            min={-maxQuantity}
-            max={maxQuantity}
+            // Text, not number: a number input empties "+5" and hides what was typed; parseDelta checks it.
+            type="text"
+            autoComplete="off"
             value={deltaText}
             onChange={(e) => setDeltaText(e.target.value)}
             error={errors.quantityDelta}

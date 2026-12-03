@@ -17,10 +17,18 @@ export function zodFieldErrors(error: z.ZodError): FieldErrors {
   return errors
 }
 
-/** Moves focus to the first field with an error, so keyboard and screen-reader users land on it. */
+/**
+ * Moves focus to the first field with an error, so keyboard and screen-reader users land on it. An error on a field
+ * that has no input on the page (e.g. an id sent in the URL) is skipped.
+ */
 export function focusFirstError(errors: FieldErrors) {
-  const first = Object.keys(errors)[0]
-  if (first !== undefined) document.getElementById(first)?.focus()
+  for (const field of Object.keys(errors)) {
+    const input = document.getElementById(field)
+    if (input !== null) {
+      input.focus()
+      return
+    }
+  }
 }
 
 /**

@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { z } from 'zod'
 import { ApiError, apiFetch, type components } from '../api/client'
 import { FormField } from '../components/FormField'
 import { SkuPicker } from '../components/SkuPicker'
@@ -8,7 +9,7 @@ import { WarehouseSelect } from '../components/WarehouseSelect'
 import { type PickedSku, skuLabel } from '../inventory/skus'
 import { adminStockKey, ledgerPath } from '../inventory/stockFilters'
 import { useAllWarehouses } from '../inventory/warehouses'
-import { type FieldErrors, focusFirstError } from '../lib/forms'
+import { type FieldErrors, focusFirstError, zodFieldErrors } from '../lib/forms'
 import { errorMessage } from '../lib/messages'
 
 type GoodsReceiptRequest = components['schemas']['GoodsReceiptRequest']
@@ -27,16 +28,36 @@ const quantityFieldId = (line: Line) => `line-${line.key}-quantity`
 /** A saved receipt, with the SKU labels the form knew (the response only has SKU ids). */
 type Saved = { receipt: GoodsReceiptResponse; labels: Map<string, string> }
 
-/** The form's own checks; the API checks the same rules again. Errors are keyed by field id, in form order. */
-function validate(warehouseId: string, lines: Line[]): FieldErrors {
+const quantityMessage = `Số lượng là số nguyên từ 1 đến ${maxQuantity.toLocaleString('vi-VN')}.`
+
+/** The form's own checks; the API checks the same rules again (client-side validation is UX, not security). */
+const receiptSchema = z.object({
+  warehouseId: z.string().min(1, 'Vui lòng chọn kho nhận hàng.'),
+  lines: z
+    .array(
+      z.object({
+        sku: z.custom<PickedSku>((sku) => sku !== undefined, 'Vui lòng chọn SKU.'),
+        quantity: z
+          .string()
+          .trim()
+          .refine((text) => /^\d{1,5}$/.test(text) && Number(text) >= 1 && Number(text) <= maxQuantity, {
+            message: quantityMessage,
+          })
+          .transform(Number),
+      }),
+    )
+    .min(1)
+    .max(maxLines),
+})
+
+/** Zod names a line's field "lines.<index>.<field>"; the form's inputs are named by the line's stable key. */
+function receiptFieldErrors(error: z.ZodError, lines: Line[]): FieldErrors {
   const errors: FieldErrors = {}
-  if (warehouseId === '') errors.warehouseId = 'Vui lòng chọn kho nhận hàng.'
-  for (const line of lines) {
-    if (line.sku === undefined) errors[skuFieldId(line)] = 'Vui lòng chọn SKU.'
-    const quantity = Number(line.quantity)
-    if (!/^\d+$/.test(line.quantity.trim()) || quantity < 1 || quantity > maxQuantity) {
-      errors[quantityFieldId(line)] = `Số lượng là số nguyên từ 1 đến ${maxQuantity.toLocaleString('vi-VN')}.`
-    }
+  for (const [field, message] of Object.entries(zodFieldErrors(error))) {
+    const match = /^lines\.(\d+)\.(sku|quantity)$/.exec(field)
+    const line = match ? lines[Number(match[1])] : undefined
+    if (line === undefined) errors[field] = message
+    else errors[match?.[2] === 'sku' ? skuFieldId(line) : quantityFieldId(line)] = message
   }
   return errors
 }
@@ -110,8 +131,8 @@ function ReceiptForm({ onSaved }: { onSaved: (saved: Saved) => void }) {
     window.setTimeout(() => document.getElementById(`line-${key}-sku`)?.focus())
   }
 
-  const removeLine = (index: number) => {
-    setLines((current) => current.filter((_, i) => i !== index))
+  const removeLine = (key: number) => {
+    setLines((current) => current.filter((line) => line.key !== key))
     // The button just pressed disappears; keep focus inside the form.
     window.setTimeout(() => document.getElementById('add-line')?.focus())
   }
@@ -120,20 +141,27 @@ function ReceiptForm({ onSaved }: { onSaved: (saved: Saved) => void }) {
     event.preventDefault()
     // A receipt is not idempotent (W2-03): never send it twice.
     if (save.isPending) return
-    const fieldErrors = validate(warehouseId, lines)
-    setErrors(fieldErrors)
+    const result = receiptSchema.safeParse({ warehouseId, lines })
     setFormError(undefined)
-    if (Object.keys(fieldErrors).length > 0) {
+    if (!result.success) {
+      const fieldErrors = receiptFieldErrors(result.error, lines)
+      setErrors(fieldErrors)
       focusFirstError(fieldErrors)
       return
     }
+    setErrors({})
 
+    // The request's line order is the form's, so an API error on "lines[i]" names `sent[i]`.
     const sent = lines
+    const parsed = result.data
     save.mutate(
-      { warehouseId, lines: sent.map((line) => ({ skuId: line.sku!.skuId, quantity: Number(line.quantity) })) },
+      {
+        warehouseId: parsed.warehouseId,
+        lines: parsed.lines.map((line) => ({ skuId: line.sku.skuId, quantity: line.quantity })),
+      },
       {
         onSuccess: (receipt) =>
-          onSaved({ receipt, labels: new Map(sent.map((line) => [line.sku!.skuId, line.sku!.label])) }),
+          onSaved({ receipt, labels: new Map(parsed.lines.map((line) => [line.sku.skuId, line.sku.label])) }),
         onError: (error) => {
           if (error instanceof ApiError && error.code === 'warehouse_not_found') {
             setErrors({ warehouseId: errorMessage(error) })
@@ -206,8 +234,8 @@ function ReceiptForm({ onSaved }: { onSaved: (saved: Saved) => void }) {
               />
               <button
                 type="button"
-                onClick={() => removeLine(index)}
-                disabled={lines.length === 1}
+                onClick={() => removeLine(line.key)}
+                disabled={lines.length === 1 || save.isPending}
                 aria-label={`Xóa dòng ${index + 1}`}
                 className="rounded-md border border-border px-3 py-2 hover:border-danger hover:text-danger disabled:text-muted disabled:hover:border-border sm:mt-6"
               >
