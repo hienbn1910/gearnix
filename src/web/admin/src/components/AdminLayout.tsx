@@ -23,16 +23,25 @@ export function AdminLayout({ user, children }: Props) {
             <Link to="/" className="text-xl font-bold text-primary">
               Gearnix Admin
             </Link>
-            {user.role === Roles.admin && (
-              <nav aria-label="Trang quản trị" className="flex gap-4">
-                <NavLink to="/products" className={navClass}>
-                  Sản phẩm
-                </NavLink>
-                <NavLink to="/categories" className={navClass}>
-                  Danh mục
-                </NavLink>
-              </nav>
-            )}
+            {/* Pages by role (Workflow.md §12.2); the API still checks every request. */}
+            <nav aria-label="Trang quản trị" className="flex flex-wrap gap-4">
+              {user.role === Roles.admin && (
+                <>
+                  <NavLink to="/products" className={navClass}>
+                    Sản phẩm
+                  </NavLink>
+                  <NavLink to="/categories" className={navClass}>
+                    Danh mục
+                  </NavLink>
+                  <NavLink to="/warehouses" className={navClass}>
+                    Kho
+                  </NavLink>
+                </>
+              )}
+              <NavLink to="/stock" className={navClass}>
+                Tồn kho
+              </NavLink>
+            </nav>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span>{user.fullName}</span>

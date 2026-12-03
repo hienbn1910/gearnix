@@ -6,6 +6,7 @@ import { useAdminCategories } from '../catalog/categories'
 import { CategorySelect } from '../components/CategorySelect'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { FormField } from '../components/FormField'
+import { Pagination } from '../components/Pagination'
 import { formatVnd } from '../lib/money'
 import {
   type ActiveFilter,
@@ -129,28 +130,8 @@ export function ProductsPage() {
           </>
         )}
 
-        {products.isSuccess && (totalPages > 1 || filters.page > 1) && (
-          <nav aria-label="Phân trang" className="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              disabled={filters.page <= 1}
-              onClick={() => apply({ page: filters.page - 1 })}
-              className="rounded-md border border-border bg-white px-4 py-2 hover:border-primary disabled:text-muted disabled:hover:border-border"
-            >
-              Trang trước
-            </button>
-            <span>
-              Trang {filters.page} / {Math.max(totalPages, 1)}
-            </span>
-            <button
-              type="button"
-              disabled={filters.page >= totalPages}
-              onClick={() => apply({ page: filters.page + 1 })}
-              className="rounded-md border border-border bg-white px-4 py-2 hover:border-primary disabled:text-muted disabled:hover:border-border"
-            >
-              Trang sau
-            </button>
-          </nav>
+        {products.isSuccess && (
+          <Pagination page={filters.page} totalPages={totalPages} onPage={(page) => apply({ page })} />
         )}
       </div>
     </div>

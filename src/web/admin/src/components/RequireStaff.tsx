@@ -9,8 +9,8 @@ import { AdminLayout } from './AdminLayout'
 import { ErrorMessage } from './ErrorMessage'
 
 /**
- * The gate in front of every admin page. Which screen a role sees is only a convenience:
- * the API checks the role on every request (Policies.Admin).
+ * The gate in front of every admin page: signed-in staff only (Admin or Warehouse staff). Admin-only pages add
+ * RequireAdmin. Which screen a role sees is only a convenience: the API checks the role on every request.
  */
 export function RequireStaff() {
   const location = useLocation()
@@ -38,17 +38,7 @@ export function RequireStaff() {
 
   return (
     <AdminLayout user={user}>
-      {user.role === Roles.admin ? (
-        <Outlet />
-      ) : (
-        <div>
-          <title>Gearnix Admin</title>
-          <h1 className="text-2xl font-bold">Xin chào, {user.fullName}</h1>
-          <p className="mt-2 text-muted">
-            Các trang dành cho nhân viên kho (nhập kho, tồn kho, đơn hàng) sẽ có ở các tuần sau.
-          </p>
-        </div>
-      )}
+      <Outlet />
     </AdminLayout>
   )
 }

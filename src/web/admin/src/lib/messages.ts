@@ -19,6 +19,11 @@ const messages: Record<string, string> = {
   category_not_found: 'Danh mục không tồn tại. Vui lòng tải lại trang.',
   sku_code_taken: 'Mã SKU này đã được dùng cho một SKU khác.',
   slug_conflict: 'Một mục cùng tên vừa được tạo cùng lúc. Vui lòng thử lại.',
+  warehouse_code_taken: 'Mã kho này đã được dùng cho một kho khác.',
+  warehouse_not_found: 'Kho không tồn tại. Vui lòng tải lại trang.',
+  sku_not_found: 'Có SKU không tồn tại. Vui lòng chọn lại SKU.',
+  stock_item_not_found: 'Kho này chưa có hàng của SKU đã chọn, nên không điều chỉnh được.',
+  adjustment_below_reserved: 'Không thể giảm xuống dưới số hàng đã giữ cho đơn hàng.',
 }
 
 const fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.'
