@@ -971,7 +971,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 ### Tuần 3 — Giỏ hàng và đặt hàng
 
-- [ ] **W3-01** API giỏ hàng.
+- [ ] **W3-01** (#58) API giỏ hàng.
 - [ ] ⭐ **W3-02** Service giữ hàng của Inventory: `TryReserve`, `Release`, `Commit`, `Ship` (cập nhật nguyên tử, §7.2).
 - [ ] ⭐ **W3-03** Đặt hàng (§8.1): chọn kho, snapshot giá, sequence mã đơn,
   đơn + dòng đơn + reservation + dọn giỏ trong một transaction, idempotency key và request hash,

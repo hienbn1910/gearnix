@@ -46,7 +46,8 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 
 | Term | Meaning | Avoid saying |
 |---|---|---|
-| **Cart** | A customer's list of SKUs before checkout. Does not reserve stock | basket |
+| **Cart** | A signed-in customer's list of SKUs before checkout; one per customer, kept until checkout. Does not reserve stock and always shows current prices (no snapshot) | basket |
+| **Cart line** | One SKU in a cart with its quantity. A SKU appears at most once per cart. A line whose SKU or product was deactivated after it was added stays in the cart, marked unavailable and left out of the total, until the customer removes it | cart item |
 | **Checkout** | Turning the cart into an order and reserving stock | purchase |
 | **Order** | Statuses: `PendingPayment`, `Paid`, `Shipped`, `Completed`, `Cancelled`, `Expired` | |
 | **Order line** | One SKU in an order, with a price snapshot | order item |
