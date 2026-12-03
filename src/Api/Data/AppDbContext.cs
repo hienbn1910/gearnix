@@ -2,6 +2,7 @@ using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Catalog.Entities;
 using Gearnix.Api.Modules.Identity.Entities;
 using Gearnix.Api.Modules.Inventory.Entities;
+using Gearnix.Api.Modules.Ordering.Entities;
 
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -33,6 +34,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
+    public DbSet<Cart> Carts => Set<Cart>();
+
+    public DbSet<CartItem> CartItems => Set<CartItem>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         // PascalCase in C#, snake_case in PostgreSQL (Workflow.md §6).
@@ -50,6 +55,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.ApplyConfiguration(new WarehouseConfiguration());
         modelBuilder.ApplyConfiguration(new StockItemConfiguration());
         modelBuilder.ApplyConfiguration(new StockMovementConfiguration());
+        modelBuilder.ApplyConfiguration(new CartConfiguration());
+        modelBuilder.ApplyConfiguration(new CartItemConfiguration());
 
         // Trigram matching for Vietnamese product search (Workflow.md §10).
         modelBuilder.HasPostgresExtension("pg_trgm");

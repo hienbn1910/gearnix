@@ -12,6 +12,7 @@ using Gearnix.Api.Data.Seeding;
 using Gearnix.Api.Modules.Catalog;
 using Gearnix.Api.Modules.Identity;
 using Gearnix.Api.Modules.Inventory;
+using Gearnix.Api.Modules.Ordering;
 
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -61,6 +62,7 @@ builder.Services.AddIdentityModule();
 builder.Services.AddGearnixAuthorization();
 builder.Services.AddCatalogModule();
 builder.Services.AddInventoryModule();
+builder.Services.AddOrderingModule();
 builder.Services.AddComposition();
 
 builder.Services.AddHealthChecks()
