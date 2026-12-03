@@ -3,11 +3,13 @@ import { HomeRedirect } from './components/HomeRedirect'
 import { RequireAdmin } from './components/RequireAdmin'
 import { RequireStaff } from './components/RequireStaff'
 import { CategoriesPage } from './pages/CategoriesPage'
+import { GoodsReceiptPage } from './pages/GoodsReceiptPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { NewProductPage } from './pages/NewProductPage'
 import { ProductPage } from './pages/ProductPage'
 import { ProductsPage } from './pages/ProductsPage'
+import { StockAdjustmentPage } from './pages/StockAdjustmentPage'
 import { StockLedgerPage } from './pages/StockLedgerPage'
 import { StockPage } from './pages/StockPage'
 import { WarehousesPage } from './pages/WarehousesPage'
@@ -21,6 +23,7 @@ export default function App() {
         {/* Warehouse staff and Admins */}
         <Route path="/stock" element={<StockPage />} />
         <Route path="/stock/ledger" element={<StockLedgerPage />} />
+        <Route path="/stock/receipts/new" element={<GoodsReceiptPage />} />
         {/* Admins only */}
         <Route element={<RequireAdmin />}>
           <Route path="/products" element={<ProductsPage />} />
@@ -28,6 +31,7 @@ export default function App() {
           <Route path="/products/:id" element={<ProductPage />} />
           <Route path="/categories" element={<CategoriesPage />} />
           <Route path="/warehouses" element={<WarehousesPage />} />
+          <Route path="/stock/adjust" element={<StockAdjustmentPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Route>

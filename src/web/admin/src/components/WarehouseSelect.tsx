@@ -7,10 +7,12 @@ type Props = SelectHTMLAttributes<HTMLSelectElement> & {
   warehouses: Warehouse[]
   /** The text of the empty choice, e.g. "Tất cả kho"; omit to have no empty choice. */
   emptyLabel?: string
+  error?: string
 }
 
 /** A labelled warehouse select. Inactive warehouses stay listed and are marked: they still hold stock. */
-export function WarehouseSelect({ id, label, warehouses, emptyLabel, className, ...select }: Props) {
+export function WarehouseSelect({ id, label, warehouses, emptyLabel, error, className, ...select }: Props) {
+  const errorId = `${id}-error`
   return (
     <div className={className}>
       <label htmlFor={id} className="block text-sm font-medium">
@@ -19,7 +21,9 @@ export function WarehouseSelect({ id, label, warehouses, emptyLabel, className, 
       <select
         id={id}
         name={id}
-        className="mt-1 w-full rounded-md border border-border bg-white px-3 py-2"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={`mt-1 w-full rounded-md border bg-white px-3 py-2 ${error ? 'border-danger' : 'border-border'}`}
         {...select}
       >
         {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
@@ -30,6 +34,11 @@ export function WarehouseSelect({ id, label, warehouses, emptyLabel, className, 
           </option>
         ))}
       </select>
+      {error && (
+        <p id={errorId} className="mt-1 text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   )
 }

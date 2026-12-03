@@ -1,9 +1,10 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { apiFetch, type components } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { formatDateTime } from '../lib/dates'
-import { type StockOverviewResponse, isUuid, stockKeys } from '../inventory/stockFilters'
+import { isUuid, stockKeys } from '../inventory/stockFilters'
+import { useStockItem } from '../inventory/stockItem'
 import { NotFoundPage } from './NotFoundPage'
 
 type LedgerPage = components['schemas']['KeysetResponseOfStockLedgerItem']
@@ -33,15 +34,8 @@ export function StockLedgerPage() {
 
 function Ledger({ skuId, warehouseId }: { skuId: string; warehouseId: string }) {
   // The header (SKU and warehouse names) comes from the stock overview filtered to this one stock item.
-  const stockItem = useQuery({
-    queryKey: stockKeys.item(skuId, warehouseId),
-    queryFn: ({ signal }) =>
-      apiFetch<StockOverviewResponse>(
-        `/api/admin/stock?${new URLSearchParams({ skuId, warehouseId, page: '1', pageSize: '1' }).toString()}`,
-        { signal },
-      ),
-  })
-  const item = stockItem.data?.items[0]
+  const stockItem = useStockItem(skuId, warehouseId)
+  const item = stockItem.data ?? undefined
 
   const movements = useInfiniteQuery({
     queryKey: stockKeys.movements(skuId, warehouseId),
@@ -72,7 +66,7 @@ function Ledger({ skuId, warehouseId }: { skuId: string; warehouseId: string }) 
           {item.productName} — tồn thực tế {item.onHand}, đã giữ {item.reserved}, khả dụng {item.available}
         </p>
       )}
-      {stockItem.isSuccess && item === undefined && (
+      {stockItem.data === null && (
         <p className="mt-1 text-muted">Kho này chưa có hàng của SKU này.</p>
       )}
 
