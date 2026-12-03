@@ -16,4 +16,16 @@ public sealed class CatalogService(ProductRepository products) : ICatalogService
         var summaries = await products.GetSkuSummariesAsync(skuIds, cancellationToken);
         return summaries.ToDictionary(summary => summary.SkuId);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, CheckoutSku>> GetSkusForCheckoutAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken)
+    {
+        if (skuIds.Count == 0)
+        {
+            return new Dictionary<Guid, CheckoutSku>();
+        }
+
+        var skus = await products.GetSkusForCheckoutAsync(skuIds, cancellationToken);
+        return skus.ToDictionary(sku => sku.SkuId);
+    }
 }

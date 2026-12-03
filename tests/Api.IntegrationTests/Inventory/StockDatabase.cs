@@ -115,6 +115,19 @@ internal sealed class StockDatabase
         await command.ExecuteNonQueryAsync(Token);
     }
 
+    /// <summary>Runs a <c>count(*)</c> query and returns the count.</summary>
+    public async Task<long> CountAsync(string sql, params (string Name, object Value)[] parameters)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var (name, value) in parameters)
+        {
+            command.Parameters.AddWithValue(name, value);
+        }
+
+        return (long)(await command.ExecuteScalarAsync(Token))!; // count(*) is never null
+    }
+
     private async Task<NpgsqlConnection> OpenAsync()
     {
         var connection = new NpgsqlConnection(_connectionString);

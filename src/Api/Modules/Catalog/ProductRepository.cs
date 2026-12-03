@@ -203,6 +203,18 @@ public sealed class ProductRepository(AppDbContext dbContext)
             .ToListAsync(cancellationToken);
 
     /// <summary>
+    /// The SKUs with the given ids and their product, active or not, with whether both are active. Unknown ids are
+    /// missing from the result.
+    /// </summary>
+    public async Task<IReadOnlyList<CheckoutSku>> GetSkusForCheckoutAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
+        await dbContext.Skus.AsNoTracking()
+            .Where(s => skuIds.Contains(s.Id))
+            .Join(dbContext.Products, s => s.ProductId, p => p.Id, (s, p) => new CheckoutSku(
+                s.Id, s.SkuCode, p.Name, s.VariantName, p.Slug, s.Price, s.IsActive && p.IsActive))
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
     /// One page of SKUs whose code starts with <paramref name="codePrefix"/> (stored form: upper case) or whose
     /// product's normalized name contains <paramref name="normalizedName"/>, with their product, and the number of
     /// matches. A SKU whose code equals <paramref name="codePrefix"/> comes first, then by product name and SKU code.
