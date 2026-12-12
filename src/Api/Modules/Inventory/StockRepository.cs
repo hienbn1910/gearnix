@@ -60,6 +60,59 @@ public sealed class StockRepository(AppDbContext dbContext)
         return onHandAfter.Count == 0 ? null : onHandAfter[0];
     }
 
+    /// <summary>
+    /// Adds <paramref name="quantity"/> to the Reserved of the SKU's stock item in the warehouse, in one atomic
+    /// conditional statement (Workflow.md §7.2): it only matches when at least that many units are available and the
+    /// warehouse is active. Returns <c>false</c> when nothing matched: not enough units, an inactive warehouse, or no
+    /// stock item there. The matched row stays locked until the transaction ends.
+    /// </summary>
+    public async Task<bool> TryAddToReservedAsync(
+        Guid skuId, Guid warehouseId, int quantity, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.StockItems
+            .Where(s => s.SkuId == skuId
+                && s.WarehouseId == warehouseId
+                && s.OnHand - s.Reserved >= quantity
+                && dbContext.Warehouses.Any(w => w.Id == s.WarehouseId && w.IsActive))
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(s => s.Reserved, s => s.Reserved + quantity)
+                    .SetProperty(s => s.UpdatedAt, now),
+                cancellationToken) == 1;
+
+    /// <summary>
+    /// Takes <paramref name="quantity"/> off the Reserved of a stock item, in one atomic statement that cannot take
+    /// Reserved below 0. Returns <c>false</c> when nothing matched, which only happens if the data is already broken.
+    /// </summary>
+    public async Task<bool> SubtractFromReservedAsync(
+        Guid skuId, Guid warehouseId, int quantity, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.StockItems
+            .Where(s => s.SkuId == skuId && s.WarehouseId == warehouseId && s.Reserved >= quantity)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(s => s.Reserved, s => s.Reserved - quantity)
+                    .SetProperty(s => s.UpdatedAt, now),
+                cancellationToken) == 1;
+
+    /// <summary>
+    /// Takes <paramref name="quantity"/> reserved units out of the warehouse: OnHand and Reserved both go down, in one
+    /// atomic statement that cannot take Reserved below 0. Returns OnHand right after the change, or <c>null</c> when
+    /// nothing matched, which only happens if the data is already broken. The row stays locked until the transaction
+    /// ends, so the caller's ledger row gets the right OnHand after value.
+    /// </summary>
+    public async Task<int?> RemoveReservedUnitsAsync(
+        Guid skuId, Guid warehouseId, int quantity, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        // ToListAsync, as in AddToOnHandAsync: EF Core cannot wrap an UPDATE … RETURNING in a sub-query.
+        var onHandAfter = await dbContext.Database.SqlQuery<int>(
+            $"""
+            UPDATE stock_items
+            SET on_hand = on_hand - {quantity}, reserved = reserved - {quantity}, updated_at = {now}
+            WHERE sku_id = {skuId} AND warehouse_id = {warehouseId} AND reserved >= {quantity}
+            RETURNING on_hand AS "Value"
+            """).ToListAsync(cancellationToken);
+        return onHandAfter.Count == 0 ? null : onHandAfter[0];
+    }
+
     public Task<bool> StockItemExistsAsync(Guid skuId, Guid warehouseId, CancellationToken cancellationToken) =>
         dbContext.StockItems.AnyAsync(s => s.SkuId == skuId && s.WarehouseId == warehouseId, cancellationToken);
 

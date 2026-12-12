@@ -33,7 +33,7 @@ public sealed class InventoryService(
         // items in the same order, so neither can hold a row the other waits for (no deadlock, §7.2).
         foreach (var line in lines.OrderBy(l => l.SkuId))
         {
-            if (!await reservations.TryAddToReservedAsync(
+            if (!await stock.TryAddToReservedAsync(
                     line.SkuId, warehouseId, line.Quantity, now, cancellationToken))
             {
                 return ReservationResult.Short(line.SkuId);
@@ -68,11 +68,10 @@ public sealed class InventoryService(
         // Stock items in SkuId order, like TryReserveAsync, so the two never lock them in opposite orders.
         foreach (var units in released.OrderBy(u => u.SkuId))
         {
-            if (!await reservations.SubtractFromReservedAsync(
+            if (!await stock.SubtractFromReservedAsync(
                     units.SkuId, units.WarehouseId, units.Quantity, now, cancellationToken))
             {
-                throw new InvalidOperationException(
-                    $"Stock item {units.SkuId}@{units.WarehouseId} holds fewer reserved units than its reservation.");
+                throw ReservedBelowReservation(units);
             }
         }
 
@@ -99,10 +98,9 @@ public sealed class InventoryService(
             orderId, ReservationStatus.Committed, ReservationStatus.Shipped, now, cancellationToken);
         foreach (var units in shipped.OrderBy(u => u.SkuId))
         {
-            var onHandAfter = await reservations.RemoveReservedUnitsAsync(
+            var onHandAfter = await stock.RemoveReservedUnitsAsync(
                 units.SkuId, units.WarehouseId, units.Quantity, now, cancellationToken)
-                ?? throw new InvalidOperationException(
-                    $"Stock item {units.SkuId}@{units.WarehouseId} holds fewer reserved units than its reservation.");
+                ?? throw ReservedBelowReservation(units);
 
             // Every OnHand change writes a ledger row in the same transaction (CLAUDE.md invariant 3).
             stock.AddMovement(new StockMovement
@@ -163,6 +161,13 @@ public sealed class InventoryService(
         var last = page[^1];
         return new KeysetResponse<StockMovementView>(page, new LedgerCursor(last.CreatedAt, last.Id).Encode());
     }
+
+    /// <summary>
+    /// A stock item holds fewer reserved units than a reservation on it: the data is already broken, so the caller's
+    /// transaction must fail rather than take Reserved below 0.
+    /// </summary>
+    private static InvalidOperationException ReservedBelowReservation(ReservedUnits units) =>
+        new($"Stock item {units.SkuId}@{units.WarehouseId} holds fewer reserved units than its reservation.");
 
     /// <summary>
     /// A stock change must commit or roll back with the order change it belongs to, so the caller owns the transaction
