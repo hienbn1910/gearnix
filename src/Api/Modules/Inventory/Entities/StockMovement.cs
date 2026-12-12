@@ -10,6 +10,9 @@ public sealed class StockMovement
     /// <summary>The reference type of movements written by a goods receipt.</summary>
     public const string GoodsReceiptReference = "GoodsReceipt";
 
+    /// <summary>The reference type of movements written by a shipment; the reference id is the order's id.</summary>
+    public const string OrderReference = "Order";
+
     public Guid Id { get; init; }
 
     public Guid SkuId { get; init; }
@@ -27,7 +30,9 @@ public sealed class StockMovement
     /// <summary>What caused the movement, e.g. <see cref="GoodsReceiptReference"/> or Order.</summary>
     public string? ReferenceType { get; init; }
 
-    /// <summary>For a goods receipt: its receipt id, shared by all movements of that receipt.</summary>
+    /// <summary>
+    /// For a goods receipt: its receipt id, shared by all movements of that receipt. For a shipment: the order's id.
+    /// </summary>
     public Guid? ReferenceId { get; init; }
 
     /// <summary>Required for adjustments (W2-04).</summary>

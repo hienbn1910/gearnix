@@ -104,6 +104,26 @@ internal sealed class StockLedger(string connectionString)
         Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
     }
 
+    /// <summary>
+    /// The statuses of an order's reservations, by SKU. No service shows reservations, so only the database can
+    /// (Rule.md §9).
+    /// </summary>
+    public async Task<Dictionary<Guid, string>> ReadReservationStatusesAsync(Guid orderId)
+    {
+        await using var connection = await OpenAsync();
+        await using var command = new NpgsqlCommand(
+            "SELECT sku_id, status FROM stock_reservations WHERE order_id = @orderId", connection);
+        command.Parameters.AddWithValue("orderId", orderId);
+        await using var reader = await command.ExecuteReaderAsync(Token);
+        var result = new Dictionary<Guid, string>();
+        while (await reader.ReadAsync(Token))
+        {
+            result[reader.GetGuid(0)] = reader.GetString(1);
+        }
+
+        return result;
+    }
+
     private async Task<NpgsqlConnection> OpenAsync()
     {
         var connection = new NpgsqlConnection(connectionString);

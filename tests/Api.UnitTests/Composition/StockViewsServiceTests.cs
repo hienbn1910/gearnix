@@ -54,6 +54,20 @@ public sealed class StockViewsServiceTests
         public Task<KeysetResponse<StockMovementView>> GetLedgerAsync(
             Guid skuId, Guid warehouseId, LedgerCursor? after, int pageSize, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
+
+        public Task<ReservationResult> TryReserveAsync(
+            Guid orderId, Guid warehouseId, IReadOnlyCollection<ReservationLine> lines,
+            CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<int> ReleaseAsync(Guid orderId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<int> CommitAsync(Guid orderId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
+        public Task<int> ShipAsync(Guid orderId, Guid actorId, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
     }
 
     private sealed class KnownSkuCatalog : ICatalogService
