@@ -944,7 +944,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Mỗi issue thuộc milestone GitHub của tuần tương ứng (`Week 1` … `Week 5`, `Bonus`).
 - Task xong khi pull request (`Closes #14`) được merge. Lúc đó đánh dấu ở đây và trong `Workflow.md`.
 
-**Giai đoạn hiện tại:** Tuần 3 — đang làm (tiếp theo: W3-02)
+**Giai đoạn hiện tại:** Tuần 3 — đang làm (tiếp theo: W3-03)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -985,7 +985,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 ### Tuần 3 — Giỏ hàng và đặt hàng
 
 - [x] **W3-01** (#58) API giỏ hàng.
-- [ ] ⭐ **W3-02** (#63) Service giữ hàng của Inventory: `TryReserve`, `Release`, `Commit`, `Ship` (cập nhật nguyên tử, §7.2).
+- [x] ⭐ **W3-02** (#63) Service giữ hàng của Inventory: `TryReserve`, `Release`, `Commit`, `Ship` (cập nhật nguyên tử, §7.2).
 - [ ] ⭐ **W3-03** Đặt hàng (§8.1): chọn kho, snapshot giá, sequence mã đơn,
   đơn + dòng đơn + reservation + dọn giỏ trong một transaction, idempotency key và request hash,
   giới hạn đơn chờ thanh toán, thử lại khi gặp deadlock/lỗi serialization.
