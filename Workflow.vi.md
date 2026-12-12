@@ -280,6 +280,14 @@ Mục catalog không bao giờ bị xóa; chỉ bị tắt bằng `IsActive`.
 | SkuId, WarehouseId | uuid | |
 | Quantity | int | Phải > 0 |
 | Status | text | `Active`, `Committed`, `Released`, `Shipped` |
+| CreatedAt, UpdatedAt | timestamptz | `UpdatedAt` đổi cùng trạng thái |
+
+- Mỗi dòng đơn một reservation. Ràng buộc: `CHECK (Quantity > 0)`, `CHECK (Status IN ('Active','Committed','Released','Shipped'))`,
+  `UNIQUE (OrderId, SkuId)`; khóa ngoại `(SkuId, WarehouseId)` → `stock_items (SkuId, WarehouseId)`.
+- Trạng thái chỉ đổi bằng update có điều kiện trên trạng thái hiện tại: `Active` → `Committed` (commit),
+  `Active` → `Released` (release), `Committed` → `Shipped` (ship). Release và ship sau đó đổi các stock item theo thứ tự
+  `SkuId`, giống reserve (§7.2).
+- Các thao tác giữ hàng chạy trong transaction của bên gọi (§5.3), không tự mở, commit hay rollback.
 
 Hạn thanh toán lưu ở đơn hàng (`orders.ExpiresAt`), không lưu ở reservation.
 
@@ -349,7 +357,7 @@ Hạn thanh toán lưu ở đơn hàng (`orders.ExpiresAt`), không lưu ở res
 | stock_items | unique `(SkuId, WarehouseId)`; `(WarehouseId)` | Giữ hàng, tổng quan tồn kho |
 | stock_movements | `(SkuId, WarehouseId, CreatedAt, Id)` | Trang sổ biến động (phân trang keyset) |
 | carts | unique `CustomerId` | Tìm giỏ hàng, mỗi khách một giỏ |
-| stock_reservations | `(OrderId)` | Trả / cam kết / xuất hàng |
+| stock_reservations | unique `(OrderId, SkuId)` | Trả / cam kết / xuất hàng (tìm reservation của một đơn); mỗi SKU một reservation trong một đơn |
 | orders | unique `OrderNumber`; unique `(CustomerId, IdempotencyKey)`; `(CustomerId, CreatedAt DESC)`; `(Status, CreatedAt)`; partial `(ExpiresAt) WHERE Status = 'PendingPayment'` | Đơn của tôi, danh sách admin, **job hết hạn** |
 | order_lines | `(OrderId)` | Chi tiết đơn |
 | payments | unique `ProviderTransactionId`; `(OrderId)` | Loại webhook trùng |
@@ -977,7 +985,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 ### Tuần 3 — Giỏ hàng và đặt hàng
 
 - [x] **W3-01** (#58) API giỏ hàng.
-- [ ] ⭐ **W3-02** Service giữ hàng của Inventory: `TryReserve`, `Release`, `Commit`, `Ship` (cập nhật nguyên tử, §7.2).
+- [ ] ⭐ **W3-02** (#63) Service giữ hàng của Inventory: `TryReserve`, `Release`, `Commit`, `Ship` (cập nhật nguyên tử, §7.2).
 - [ ] ⭐ **W3-03** Đặt hàng (§8.1): chọn kho, snapshot giá, sequence mã đơn,
   đơn + dòng đơn + reservation + dọn giỏ trong một transaction, idempotency key và request hash,
   giới hạn đơn chờ thanh toán, thử lại khi gặp deadlock/lỗi serialization.
@@ -1120,6 +1128,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-02 | Trạng thái hàng (W2-06): theo từng SKU, từ tổng hàng khả dụng ở các kho đang hoạt động; `OutOfStock` cả khi không kho nào có SKU đó (`GLOSSARY.md`); endpoint không trả con số; cache ≤ 10 giây chuyển sang W4-06 cùng phần cache catalog khác (§9, §14) (#51) | Chủ dự án |
 | 2026-12-02 | Giao diện kho trong admin (W2-07): thêm endpoint tìm SKU `GET /admin/skus` cho nhân viên (§9), vì nhân viên kho không đọc được danh sách sản phẩm nhưng phải chọn SKU khi nhập kho; trang admin hiển thị theo vai trò, nhân viên kho vào thẳng tổng quan tồn kho (§12.2); làm thành hai PR trong một issue (#54) | Chủ dự án |
 | 2026-12-03 | Giỏ hàng (W3-01): mỗi khách một giỏ, giữ tới khi đặt hàng, chỉ dùng giá hiện tại (`GLOSSARY.md`: Cart, Cart line); tối đa 20 dòng, mã lỗi `cart_full` (§7.6, §9); được thêm SKU hết hàng; dòng có SKU hoặc sản phẩm bị ngừng bán vẫn ở lại, đánh dấu không còn bán và không tính vào tổng; PUT và DELETE trả về giỏ; `GetSkusForCheckoutAsync` có từ W3-01 (§5.2) (#58) | Chủ dự án |
+| 2026-12-12 | Giữ hàng (W3-02): `stock_reservations` thêm `CreatedAt`/`UpdatedAt`, các ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.2, §6.6); các thao tác giữ hàng bắt buộc chạy trong transaction của bên gọi, reserve dừng ở SKU thiếu hàng đầu tiên, release/commit/ship trả về số reservation đã đổi (0 khi gọi lại hoặc sai trạng thái); làm rõ Reservation (`GLOSSARY.md`) (#63) | Chủ dự án |
 
 ---
 

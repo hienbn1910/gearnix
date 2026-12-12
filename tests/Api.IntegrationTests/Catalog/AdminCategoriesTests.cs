@@ -80,16 +80,27 @@ public sealed class AdminCategoriesTests(PostgresFixture postgres)
         var earlierByName = await CreateCategoryAsync(admin, UniqueName("A"), sortOrder: 7);
         var earlierBySortOrder = await CreateCategoryAsync(admin, UniqueName("C"), sortOrder: 6);
 
-        var page = await admin.GetFromJsonAsync<PageBody<CategoryBody>>(
-            "/api/admin/categories?page=1&pageSize=100", Token);
+        // The database is shared with every other test, so it can hold more categories than one page: read them all.
+        var all = new List<CategoryBody>();
+        for (var pageNumber = 1; ; pageNumber++)
+        {
+            var page = await admin.GetFromJsonAsync<PageBody<CategoryBody>>(
+                $"/api/admin/categories?page={pageNumber}&pageSize=100", Token);
+            Assert.NotNull(page);
+            Assert.Equal(pageNumber, page.Page);
+            Assert.Equal(100, page.PageSize);
+            all.AddRange(page.Items);
+            if (all.Count >= page.TotalCount || page.Items.Count == 0)
+            {
+                break;
+            }
+        }
 
-        Assert.NotNull(page);
-        Assert.Equal(1, page.Page);
-        Assert.Equal(100, page.PageSize);
-        var ids = page.Items.Select(category => category.Id).ToList();
+        var ids = all.Select(category => category.Id).ToList();
+        Assert.Contains(later.Id, ids);
         Assert.True(ids.IndexOf(earlierBySortOrder.Id) < ids.IndexOf(earlierByName.Id));
         Assert.True(ids.IndexOf(earlierByName.Id) < ids.IndexOf(later.Id));
-        Assert.Equal(page.Items.Select(category => category.SortOrder).Order(), page.Items.Select(c => c.SortOrder));
+        Assert.Equal(all.Select(category => category.SortOrder).Order(), all.Select(c => c.SortOrder));
     }
 
     [Fact]

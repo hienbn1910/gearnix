@@ -281,6 +281,14 @@ Catalog items are never deleted; they are deactivated with `IsActive`.
 | SkuId, WarehouseId | uuid | |
 | Quantity | int | Must be > 0 |
 | Status | text | `Active`, `Committed`, `Released`, `Shipped` |
+| CreatedAt, UpdatedAt | timestamptz | `UpdatedAt` changes with the status |
+
+- One reservation per order line. Constraints: `CHECK (Quantity > 0)`, `CHECK (Status IN ('Active','Committed','Released','Shipped'))`,
+  `UNIQUE (OrderId, SkuId)`; foreign key `(SkuId, WarehouseId)` → `stock_items (SkuId, WarehouseId)`.
+- Statuses change only through conditional updates on the current status: `Active` → `Committed` (commit),
+  `Active` → `Released` (release), `Committed` → `Shipped` (ship). Release and ship then change the stock items in
+  `SkuId` order, like reserve (§7.2).
+- The reservation operations run inside the caller's transaction (§5.3) and never open, commit or roll back one.
 
 The payment deadline is stored on the order (`orders.ExpiresAt`), not on the reservation.
 
@@ -350,7 +358,7 @@ The payment deadline is stored on the order (`orders.ExpiresAt`), not on the res
 | stock_items | unique `(SkuId, WarehouseId)`; `(WarehouseId)` | Reservation, stock overview |
 | stock_movements | `(SkuId, WarehouseId, CreatedAt, Id)` | Ledger page (keyset pagination) |
 | carts | unique `CustomerId` | Cart lookup, one cart per customer |
-| stock_reservations | `(OrderId)` | Release / commit / ship |
+| stock_reservations | unique `(OrderId, SkuId)` | Release / commit / ship (find an order's reservations); one reservation per SKU per order |
 | orders | unique `OrderNumber`; unique `(CustomerId, IdempotencyKey)`; `(CustomerId, CreatedAt DESC)`; `(Status, CreatedAt)`; partial `(ExpiresAt) WHERE Status = 'PendingPayment'` | My orders, admin list, **expiry job** |
 | order_lines | `(OrderId)` | Order detail |
 | payments | unique `ProviderTransactionId`; `(OrderId)` | Webhook deduplication |
@@ -978,7 +986,7 @@ Every task follows the full process in `Rule.md` §1.
 ### Week 3 — Cart and Checkout
 
 - [x] **W3-01** (#58) Cart API.
-- [ ] ⭐ **W3-02** Inventory reservation service: `TryReserve`, `Release`, `Commit`, `Ship` (atomic updates, §7.2).
+- [ ] ⭐ **W3-02** (#63) Inventory reservation service: `TryReserve`, `Release`, `Commit`, `Ship` (atomic updates, §7.2).
 - [ ] ⭐ **W3-03** Checkout (§8.1): warehouse selection, price snapshot, order number sequence,
   order + lines + reservations + cart cleanup in one transaction, idempotency key and request hash,
   pending-order limit, retry on deadlock/serialization failure.
@@ -1119,6 +1127,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-02 | Stock status (W2-06): per SKU, from the units available in all active warehouses together; `OutOfStock` also when no warehouse has the SKU (`GLOSSARY.md`); the endpoint returns no quantities; its ≤ 10 s cache moves to W4-06 with the other catalog caching (§9, §14) (#51) | Project owner |
 | 2026-12-02 | Admin stock UI (W2-07): new staff-readable SKU lookup `GET /admin/skus` (§9), because Warehouse staff cannot read the product list but must pick SKUs for goods receipts; admin pages shown by role, Warehouse staff land on the stock overview (§12.2); delivered as two PRs under one issue (#54) | Project owner |
 | 2026-12-03 | Cart (W3-01): one cart per customer kept until checkout, current prices only (`GLOSSARY.md`: Cart, Cart line); at most 20 lines, error code `cart_full` (§7.6, §9); out-of-stock SKUs may be added; lines whose SKU or product was deactivated stay, marked unavailable and outside the total; PUT and DELETE return the cart; `GetSkusForCheckoutAsync` arrives in W3-01 (§5.2) (#58) | Project owner |
+| 2026-12-12 | Reservations (W3-02): `stock_reservations` gains `CreatedAt`/`UpdatedAt`, its constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.2, §6.6); the reservation operations require the caller's transaction, reserve stops at the first short SKU, and release/commit/ship return how many reservations they changed (0 when called again or in the wrong status); Reservation sharpened (`GLOSSARY.md`) (#63) | Project owner |
 
 ---
 

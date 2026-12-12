@@ -416,6 +416,57 @@ namespace Gearnix.Api.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Gearnix.Api.Modules.Inventory.Entities.StockReservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.Property<Guid>("SkuId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sku_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("warehouse_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_reservations");
+
+                    b.HasIndex("OrderId", "SkuId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_stock_reservations_order_id_sku_id");
+
+                    b.ToTable("stock_reservations", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_reservations_quantity_positive", "quantity > 0");
+
+                            t.HasCheckConstraint("ck_stock_reservations_status", "status IN ('Active', 'Committed', 'Released', 'Shipped')");
+                        });
+                });
+
             modelBuilder.Entity("Gearnix.Api.Modules.Inventory.Entities.Warehouse", b =>
                 {
                     b.Property<Guid>("Id")
