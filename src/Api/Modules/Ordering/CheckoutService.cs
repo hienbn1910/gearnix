@@ -37,6 +37,15 @@ public sealed class CheckoutService(
         // Everything that can be read or computed is done before any transaction opens, to keep it short: reserved stock
         // rows stay locked until commit (Rule.md §3).
         var skus = await catalog.GetSkusForCheckoutAsync(checkout.Items.Select(i => i.SkuId).ToList(), cancellationToken);
+        var unavailable = checkout.Items
+            .Where(item => !skus.TryGetValue(item.SkuId, out var sku) || !sku.IsOrderable)
+            .Select(item => item.SkuId)
+            .ToList();
+        if (unavailable.Count > 0)
+        {
+            return OrderingErrors.SkuUnavailable(unavailable);
+        }
+
         var lines = checkout.Items.Select(item => new PricedLine(skus[item.SkuId], item.Quantity)).ToList();
 
         var candidates = OrderCandidates(

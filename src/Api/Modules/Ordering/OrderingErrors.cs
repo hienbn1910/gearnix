@@ -12,6 +12,14 @@ public static class OrderingErrors
         $"A cart holds at most {CartService.MaxLines} different SKUs. Remove one before adding another.");
 
     /// <summary>
+    /// Checkout lines whose SKU does not exist or cannot be ordered (an inactive SKU or product, Workflow.md §7.5):
+    /// the customer must remove them. Unlike the cart's 404, the ids are listed, because one request names many SKUs.
+    /// </summary>
+    public static Error SkuUnavailable(IReadOnlyCollection<Guid> skuIds) => new("sku_unavailable", ErrorKind.Conflict,
+        "Some SKUs do not exist or can no longer be ordered.",
+        new Dictionary<string, object?> { ["skuIds"] = skuIds });
+
+    /// <summary>
     /// No warehouse could supply every line of the order (Workflow.md §7.4, §8.1). <paramref name="skuIds"/> are the
     /// first short SKU of each warehouse tried, without repeats, or every SKU when no warehouse holds them all.
     /// </summary>
