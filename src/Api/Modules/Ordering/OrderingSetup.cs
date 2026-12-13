@@ -8,6 +8,7 @@ public static class OrderingSetup
         services.AddScoped<CartService>();
         services.AddScoped<OrderRepository>();
         services.AddScoped<CheckoutService>();
+        services.AddScoped<OrderService>();
         services.AddOptions<OrderingOptions>()
             .BindConfiguration(OrderingOptions.SectionName)
             .ValidateDataAnnotations()

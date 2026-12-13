@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Gearnix.Api.IntegrationTests.Catalog;
+
 using Npgsql;
 
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
@@ -44,7 +46,11 @@ internal static class OrdersApi
     public static async Task<OrderCreatedBody> CheckoutAsync(HttpClient client, object body, string? key = null) =>
         await ReadOrderAsync(await PostCheckoutAsync(client, body, key), HttpStatusCode.Created);
 
-    public static async Task<OrderCreatedBody> ReadOrderAsync(HttpResponseMessage response, HttpStatusCode expected)
+    public static Task<OrderCreatedBody> ReadOrderAsync(HttpResponseMessage response, HttpStatusCode expected) =>
+        ReadAsync<OrderCreatedBody>(response, expected);
+
+    /// <summary>The body of <paramref name="response"/>; fails with the response text when the status is not the expected one.</summary>
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, HttpStatusCode expected)
     {
         if (response.StatusCode != expected)
         {
@@ -53,33 +59,20 @@ internal static class OrdersApi
                 await response.Content.ReadAsStringAsync(Token));
         }
 
-        return await response.Content.ReadFromJsonAsync<OrderCreatedBody>(Token)
-            ?? throw new InvalidOperationException("Empty order body.");
+        return await response.Content.ReadFromJsonAsync<T>(Token)
+            ?? throw new InvalidOperationException($"Empty {typeof(T).Name} body.");
     }
-    /// <summary>
-    /// The stored lines of an order, by SKU code. No endpoint shows them before W3-04 (order detail), so the snapshot is
-    /// read from the database until then.
-    /// </summary>
-    public static async Task<List<OrderLineRow>> ReadOrderLinesAsync(string connectionString, Guid orderId)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Token);
-        await using var command = new NpgsqlCommand(
-            """
-            SELECT sku_id, product_name_snapshot, variant_name_snapshot, sku_code_snapshot, unit_price, quantity, line_total
-            FROM order_lines WHERE order_id = @id ORDER BY sku_code_snapshot
-            """, connection);
-        command.Parameters.AddWithValue("id", orderId);
-        await using var reader = await command.ExecuteReaderAsync(Token);
-        var rows = new List<OrderLineRow>();
-        while (await reader.ReadAsync(Token))
-        {
-            rows.Add(new OrderLineRow(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                reader.GetDecimal(4), reader.GetInt32(5), reader.GetDecimal(6)));
-        }
 
-        return rows;
-    }
+    public static string OrderUrl(Guid orderId) => $"{OrdersUrl}/{orderId}";
+
+    /// <summary>GET /api/orders/{id}, expecting the order (200).</summary>
+    public static async Task<OrderDetailBody> GetOrderAsync(HttpClient client, Guid orderId) =>
+        await ReadAsync<OrderDetailBody>(await client.GetAsync(OrderUrl(orderId), Token), HttpStatusCode.OK);
+
+    /// <summary>GET /api/orders with an optional query string, expecting a page (200).</summary>
+    public static async Task<PageBody<OrderSummaryBody>> ListOrdersAsync(HttpClient client, string query = "") =>
+        await ReadAsync<PageBody<OrderSummaryBody>>(
+            await client.GetAsync(query.Length == 0 ? OrdersUrl : $"{OrdersUrl}?{query}", Token), HttpStatusCode.OK);
 
     /// <summary>How many orders the customer has: only the database can show that nothing was stored.</summary>
     public static async Task<long> CountOrdersAsync(string connectionString, Guid customerId)
@@ -92,14 +85,38 @@ internal static class OrdersApi
     }
 }
 
-internal sealed record OrderLineRow(
+internal sealed record OrderDetailBody(
+    Guid Id,
+    string OrderNumber,
+    string Status,
+    decimal Subtotal,
+    decimal Total,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset ServerNow,
+    string ShippingName,
+    string ShippingPhone,
+    string ShippingAddress,
+    string ShippingCity,
+    List<OrderDetailLineBody> Lines);
+
+internal sealed record OrderDetailLineBody(
     Guid SkuId,
+    string SkuCode,
     string ProductName,
     string VariantName,
-    string SkuCode,
     decimal UnitPrice,
     int Quantity,
     decimal LineTotal);
+
+internal sealed record OrderSummaryBody(
+    Guid Id,
+    string OrderNumber,
+    string Status,
+    decimal Total,
+    int ItemCount,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt);
 
 internal sealed record OrderCreatedBody(
     Guid Id, string OrderNumber, string Status, decimal Total, DateTimeOffset ExpiresAt, DateTimeOffset ServerNow);
