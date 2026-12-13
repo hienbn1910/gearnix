@@ -26,6 +26,11 @@ public static class ErrorResults
         var problem = controller.ProblemDetailsFactory.CreateProblemDetails(
             controller.HttpContext, statusCode: status, detail: error.Detail);
         problem.Extensions["code"] = error.Code;
+        foreach (var (name, value) in error.Extensions ?? new Dictionary<string, object?>())
+        {
+            problem.Extensions[name] = value;
+        }
+
         return new ObjectResult(problem) { StatusCode = status };
     }
 }
