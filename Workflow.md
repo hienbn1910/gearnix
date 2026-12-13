@@ -969,7 +969,7 @@ Every task follows the full process in `Rule.md` §1.
 - Each issue belongs to its week's GitHub milestone (`Week 1` … `Week 5`, `Bonus`).
 - A task is done when its pull request (`Closes #14`) is merged. Then tick it here and in `Workflow.vi.md`.
 
-**Current phase:** Week 3 — in progress (next: W3-04)
+**Current phase:** Week 3 — in progress (next: W3-05)
 
 ### Week 1 — Foundation and Catalog
 
@@ -1015,7 +1015,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] ⭐ **W3-03** (#68) Checkout (§8.1): warehouse selection, price snapshot, order number sequence,
   order + lines + reservations + cart cleanup in one transaction, idempotency key and request hash,
   pending-order limit, retry on deadlock/serialization failure.
-- [ ] **W3-04** (#71) My orders list and detail with ownership checks (IDOR tests).
+- [x] **W3-04** (#71) My orders list and detail with ownership checks (IDOR tests).
 - [ ] **W3-05** Customer cancellation.
 - [ ] ⭐ **W3-06** Concurrency tests C1 and C2.
 - [ ] **W3-07** Storefront: cart, checkout, my orders and order detail pages.
