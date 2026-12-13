@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 
@@ -39,6 +40,9 @@ public sealed class CheckoutTests(PostgresFixture postgres)
         Assert.Equal($"/api/orders/{order.Id}", response.Headers.Location?.OriginalString);
         Assert.Equal(("PendingPayment", 3_250_000m), (order.Status, order.Total));
         Assert.Matches(@"^GN-\d{8}-\d{6,}$", order.OrderNumber);
+        // Dated in Vietnam time (UTC+7). Allowing serverNow minus one second keeps the check exact across midnight.
+        Assert.Contains(order.OrderNumber[3..11], new[] { order.ServerNow, order.ServerNow.AddSeconds(-1) }
+            .Select(time => time.ToOffset(TimeSpan.FromHours(7)).ToString("yyyyMMdd", CultureInfo.InvariantCulture)));
         Assert.InRange(order.ExpiresAt - order.ServerNow, TimeSpan.FromMinutes(15) - TimeSpan.FromSeconds(5),
             TimeSpan.FromMinutes(15));
 
@@ -96,9 +100,24 @@ public sealed class CheckoutTests(PostgresFixture postgres)
         await InventoryApi.ReceiveAsync(admin, warehouse.Id, (sku.Id, 5));
 
         var order = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku.Id, 3)));
-        var repriced = await admin.PutAsJsonAsync($"/api/admin/products/{product.Id}/skus/{sku.Id}",
-            SkuRequest(sku.SkuCode, 9_990_000m), Token);
-        Assert.Equal(HttpStatusCode.OK, repriced.StatusCode);
+        var skuChanged = await admin.PutAsJsonAsync($"/api/admin/products/{product.Id}/skus/{sku.Id}", new
+        {
+            skuCode = sku.SkuCode,
+            variantName = "256GB - Trắng",
+            price = 9_990_000m,
+            attributes = new { storage = "256GB", color = "Trắng" },
+            isActive = true,
+        }, Token);
+        var productRenamed = await admin.PutAsJsonAsync($"/api/admin/products/{product.Id}", new
+        {
+            categoryId = product.CategoryId,
+            name = UniqueName("Tên mới"),
+            brand = product.Brand,
+            description = product.Description,
+            specs = new { cpu = "N1" },
+            isActive = true,
+        }, Token);
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (skuChanged.StatusCode, productRenamed.StatusCode));
 
         Assert.Equal(7_470_000m, order.Total);
         Assert.Equal(
@@ -202,6 +221,24 @@ public sealed class CheckoutTests(PostgresFixture postgres)
         Assert.Equal([stocked], ShortSkuIds(problems[0]));
         Assert.Equal(new[] { stocked, neverReceived }.Order(), ShortSkuIds(problems[1]).Order());
         Assert.Equal(new Dictionary<Guid, int> { [inactive.Id] = 0 }, await ReservedAsync(admin, stocked));
+    }
+
+    [Fact]
+    public async Task Checkout_InactiveWarehouseInTheCityWithTheEarliestCode_IsSkipped()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var city = UniqueName("Thành phố");
+        var sku = await NewSkuAsync(admin);
+        var inactive = await InventoryApi.CreateWarehouseAsync(
+            admin, code: "TA" + InventoryApi.UniqueWarehouseCode()[..8], city: city, isActive: false);
+        await InventoryApi.ReceiveAsync(admin, inactive.Id, (sku, 5));
+        var active = await WarehouseAsync(admin, "TZ", "Nơi khác", (sku, 5));
+
+        await CheckoutAsync(customer, CheckoutBody(city, (sku, 2)));
+
+        Assert.Equal(new Dictionary<Guid, int> { [inactive.Id] = 0, [active] = 2 }, await ReservedAsync(admin, sku));
     }
 
     private static IEnumerable<Guid> ShortSkuIds(ProblemResponse problem) =>
