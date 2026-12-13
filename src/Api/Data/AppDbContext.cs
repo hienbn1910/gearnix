@@ -40,6 +40,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<CartItem> CartItems => Set<CartItem>();
 
+    public DbSet<Order> Orders => Set<Order>();
+
+    public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         // PascalCase in C#, snake_case in PostgreSQL (Workflow.md §6).
@@ -60,6 +64,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.ApplyConfiguration(new StockReservationConfiguration());
         modelBuilder.ApplyConfiguration(new CartConfiguration());
         modelBuilder.ApplyConfiguration(new CartItemConfiguration());
+        modelBuilder.ApplyConfiguration(new OrderConfiguration());
+        modelBuilder.ApplyConfiguration(new OrderLineConfiguration());
+        modelBuilder.HasSequence<long>(OrderConfiguration.OrderNumberSequence);
 
         // Trigram matching for Vietnamese product search (Workflow.md §10).
         modelBuilder.HasPostgresExtension("pg_trgm");
