@@ -140,6 +140,22 @@ public sealed class StockRepository(AppDbContext dbContext)
             .ToDictionaryAsync(x => x.SkuId, x => x.Available, cancellationToken);
 
     /// <summary>
+    /// Active warehouses with a stock item for every SKU of <paramref name="skuIds"/>, in one query. A stock item is
+    /// unique per (SKU, warehouse), so counting a warehouse's stock items among the SKUs counts distinct SKUs.
+    /// </summary>
+    public async Task<IReadOnlyList<CandidateWarehouse>> GetWarehousesHoldingEverySkuAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken)
+    {
+        var distinctSkuIds = skuIds.Distinct().ToList();
+        return await dbContext.Warehouses.AsNoTracking()
+            .Where(w => w.IsActive
+                && dbContext.StockItems.Count(s => s.WarehouseId == w.Id && distinctSkuIds.Contains(s.SkuId))
+                    == distinctSkuIds.Count)
+            .Select(w => new CandidateWarehouse(w.Id, w.Code, w.City))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// One page of stock items with their warehouse (a join inside Inventory), and the number of matching items.
     /// Ordered by Available ascending, so the items that need goods most come first, then warehouse code and SKU id,
     /// which keep the order stable across pages.

@@ -10,4 +10,12 @@ public static class OrderingErrors
 
     public static readonly Error CartFull = new("cart_full", ErrorKind.Conflict,
         $"A cart holds at most {CartService.MaxLines} different SKUs. Remove one before adding another.");
+
+    /// <summary>
+    /// No warehouse could supply every line of the order (Workflow.md §7.4, §8.1). <paramref name="skuIds"/> are the
+    /// first short SKU of each warehouse tried, without repeats, or every SKU when no warehouse holds them all.
+    /// </summary>
+    public static Error OutOfStock(IReadOnlyCollection<Guid> skuIds) => new("out_of_stock", ErrorKind.Conflict,
+        "No single warehouse has enough units for the whole order.",
+        new Dictionary<string, object?> { ["skuIds"] = skuIds });
 }

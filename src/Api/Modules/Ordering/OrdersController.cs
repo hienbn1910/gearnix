@@ -1,0 +1,54 @@
+using Gearnix.Api.Common.Auth;
+using Gearnix.Api.Common.Errors;
+using Gearnix.Api.Modules.Identity;
+using Gearnix.Api.Modules.Ordering.Dtos;
+
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Gearnix.Api.Modules.Ordering;
+
+/// <summary>The signed-in Customer's orders (Workflow.md §9). Orders are always looked up by the caller's id.</summary>
+[ApiController]
+[Route("api/orders")]
+[Authorize(Policy = Policies.Customer)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+[ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+public sealed class OrdersController(CheckoutService checkoutService, ICurrentUser currentUser) : ControllerBase
+{
+    public const string IdempotencyKeyHeader = "Idempotency-Key";
+
+    /// <summary>
+    /// Checkout: places an order for the confirmed lines (Workflow.md §8.1). <c>201</c> for a new order; <c>200</c> with
+    /// the same order when the same request is repeated with the same <c>Idempotency-Key</c>.
+    /// </summary>
+    [HttpPost]
+    [ProducesResponseType<OrderCreatedResponse>(StatusCodes.Status201Created)]
+    [ProducesResponseType<OrderCreatedResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Checkout(
+        [FromHeader(Name = IdempotencyKeyHeader)] string? idempotencyKey,
+        CreateOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        // The key is a client-generated UUID, one per checkout attempt (Workflow.md §7.7). It travels in a header, which
+        // FluentValidation does not see, so it is checked here; ValidationProblem goes through the ProblemDetails
+        // factory, so the field is reported as "idempotencyKey" with code validation_failed, like every other 400.
+        if (!Guid.TryParse(idempotencyKey, out var key))
+        {
+            ModelState.AddModelError(
+                nameof(idempotencyKey), $"The {IdempotencyKeyHeader} header must be a UUID, one per checkout attempt.");
+            return ValidationProblem();
+        }
+
+        var result = await checkoutService.PlaceOrderAsync(currentUser.Id, key, request, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return this.ToProblem(result.Error);
+        }
+
+        var (order, isNew) = result.Value;
+        return isNew ? Created($"/api/orders/{order.Id}", order) : Ok(order);
+    }
+}

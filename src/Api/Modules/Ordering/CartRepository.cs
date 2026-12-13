@@ -74,6 +74,12 @@ public sealed class CartRepository(AppDbContext dbContext)
             .Where(i => i.CartId == cartId && i.SkuId == skuId)
             .ExecuteDeleteAsync(cancellationToken) > 0;
 
+    /// <summary>Removes the lines of the given SKUs from the cart, in one statement; SKUs not in the cart are ignored.</summary>
+    public Task<int> DeleteItemsAsync(Guid cartId, IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
+        dbContext.CartItems
+            .Where(i => i.CartId == cartId && skuIds.Contains(i.SkuId))
+            .ExecuteDeleteAsync(cancellationToken);
+
     public Task TouchCartAsync(Guid cartId, DateTimeOffset now, CancellationToken cancellationToken) =>
         dbContext.Carts
             .Where(c => c.Id == cartId)
