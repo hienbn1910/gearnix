@@ -120,9 +120,11 @@ public sealed class CheckoutTests(PostgresFixture postgres)
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (skuChanged.StatusCode, productRenamed.StatusCode));
 
         Assert.Equal(7_470_000m, order.Total);
+        var stored = await GetOrderAsync(customer, order.Id);
+        Assert.Equal((7_470_000m, 7_470_000m), (stored.Subtotal, stored.Total));
         Assert.Equal(
-            [new OrderLineRow(sku.Id, product.Name, sku.VariantName, sku.SkuCode, 2_490_000m, 3, 7_470_000m)],
-            await ReadOrderLinesAsync(postgres.ConnectionString, order.Id));
+            [new OrderDetailLineBody(sku.Id, sku.SkuCode, product.Name, sku.VariantName, 2_490_000m, 3, 7_470_000m)],
+            stored.Lines);
     }
 
     [Fact]

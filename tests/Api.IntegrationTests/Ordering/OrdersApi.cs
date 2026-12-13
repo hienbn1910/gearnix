@@ -88,31 +88,6 @@ internal static class OrdersApi
             ?? throw new InvalidOperationException("Empty page body.");
     }
 
-    /// <summary>
-    /// The stored lines of an order, by SKU code. No endpoint shows them before W3-04 (order detail), so the snapshot is
-    /// read from the database until then.
-    /// </summary>
-    public static async Task<List<OrderLineRow>> ReadOrderLinesAsync(string connectionString, Guid orderId)
-    {
-        await using var connection = new NpgsqlConnection(connectionString);
-        await connection.OpenAsync(Token);
-        await using var command = new NpgsqlCommand(
-            """
-            SELECT sku_id, product_name_snapshot, variant_name_snapshot, sku_code_snapshot, unit_price, quantity, line_total
-            FROM order_lines WHERE order_id = @id ORDER BY sku_code_snapshot
-            """, connection);
-        command.Parameters.AddWithValue("id", orderId);
-        await using var reader = await command.ExecuteReaderAsync(Token);
-        var rows = new List<OrderLineRow>();
-        while (await reader.ReadAsync(Token))
-        {
-            rows.Add(new OrderLineRow(reader.GetGuid(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
-                reader.GetDecimal(4), reader.GetInt32(5), reader.GetDecimal(6)));
-        }
-
-        return rows;
-    }
-
     /// <summary>How many orders the customer has: only the database can show that nothing was stored.</summary>
     public static async Task<long> CountOrdersAsync(string connectionString, Guid customerId)
     {
@@ -123,15 +98,6 @@ internal static class OrdersApi
         return (long)(await command.ExecuteScalarAsync(Token))!; // count(*) is never null
     }
 }
-
-internal sealed record OrderLineRow(
-    Guid SkuId,
-    string ProductName,
-    string VariantName,
-    string SkuCode,
-    decimal UnitPrice,
-    int Quantity,
-    decimal LineTotal);
 
 internal sealed record OrderDetailBody(
     Guid Id,
