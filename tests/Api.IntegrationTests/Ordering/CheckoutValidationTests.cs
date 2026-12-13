@@ -42,6 +42,7 @@ public sealed class CheckoutValidationTests(PostgresFixture postgres)
             { "items[0].quantity", CheckoutBody("Hà Nội", (sku, 0)) },
             { "items[0].quantity", CheckoutBody("Hà Nội", (sku, 6)) },
             { "items", CheckoutBody("Hà Nội", (sku, 1), (sku, 2)) },
+            { "items[0]", new { items = new object?[] { null }, shippingName = "A", shippingPhone = "1", shippingAddress = "B", shippingCity = "C" } },
             { "shippingCity", CheckoutBody("   ", (sku, 1)) },
             { "shippingCity", CheckoutBody(new string('a', 101), (sku, 1)) },
             { "shippingName", Body(sku, name: "") },

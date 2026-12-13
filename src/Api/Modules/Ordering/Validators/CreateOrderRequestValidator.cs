@@ -20,9 +20,10 @@ public sealed class CreateOrderRequestValidator : AbstractValidator<CreateOrderR
             .NotEmpty()
             .Must(items => items.Count <= CartService.MaxLines)
             .WithMessage($"An order has at most {CartService.MaxLines} lines.")
-            .Must(items => items.DistinctBy(item => item.SkuId).Count() == items.Count)
+            .Must(items => !items.Where(item => item is not null).GroupBy(item => item.SkuId).Any(g => g.Count() > 1))
             .WithMessage("A SKU may appear only once.");
-        RuleForEach(request => request.Items).ChildRules(item =>
+        // A null line ({"items":[null]}) is a field error on that line, not a crash.
+        RuleForEach(request => request.Items).NotNull().ChildRules(item =>
             item.RuleFor(i => i.Quantity).InclusiveBetween(
                 SetCartItemRequestValidator.MinQuantity, SetCartItemRequestValidator.MaxQuantity));
 
