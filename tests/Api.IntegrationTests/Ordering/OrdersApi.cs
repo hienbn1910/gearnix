@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Gearnix.Api.IntegrationTests.Catalog;
+
 using Npgsql;
 
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
@@ -70,6 +72,20 @@ internal static class OrdersApi
 
         return await response.Content.ReadFromJsonAsync<OrderDetailBody>(Token)
             ?? throw new InvalidOperationException("Empty order body.");
+    }
+
+    /// <summary>GET /api/orders with an optional query string, expecting a page (200).</summary>
+    public static async Task<PageBody<OrderSummaryBody>> ListOrdersAsync(HttpClient client, string query = "")
+    {
+        var response = await client.GetAsync(query.Length == 0 ? OrdersUrl : $"{OrdersUrl}?{query}", Token);
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException(
+                $"Expected 200, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Token)}");
+        }
+
+        return await response.Content.ReadFromJsonAsync<PageBody<OrderSummaryBody>>(Token)
+            ?? throw new InvalidOperationException("Empty page body.");
     }
 
     /// <summary>

@@ -1,5 +1,6 @@
 using Gearnix.Api.Common.Auth;
 using Gearnix.Api.Common.Errors;
+using Gearnix.Api.Common.Paging;
 using Gearnix.Api.Modules.Identity;
 using Gearnix.Api.Modules.Ordering.Dtos;
 
@@ -52,6 +53,14 @@ public sealed class OrdersController(
         var (order, isNew) = result.Value;
         return isNew ? Created($"/api/orders/{order.Id}", order) : Ok(order);
     }
+
+    /// <summary>The caller's orders, newest first, paginated (default 20, at most 100).</summary>
+    // Not named "page": a query key equal to the parameter name would make MVC bind "page.page" instead of "page".
+    [HttpGet]
+    [ProducesResponseType<PagedResponse<OrderSummaryResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> List([FromQuery] PageRequest paging, CancellationToken cancellationToken) =>
+        Ok(await orderService.ListAsync(currentUser.Id, paging, cancellationToken));
 
     /// <summary>
     /// One of the caller's orders with its lines. <c>404</c> when it does not exist or belongs to someone else: the two

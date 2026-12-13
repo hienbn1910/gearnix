@@ -102,6 +102,111 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
         Assert.Equal([bagSku.Id, laptopBlack.Id, laptopWhite.Id], order.Lines.Select(line => line.SkuId));
     }
 
+    [Fact]
+    public async Task ListOrders_ShowsOnlyOwnOrdersNewestFirstWithLineCounts()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        using var other = NewCustomer(factory);
+        var product = await CreateProductAsync(admin, (await CreateCategoryAsync(admin)).Id);
+        var phone = await CreateSkuAsync(admin, product.Id, 1_000_000m);
+        var cover = await CreateSkuAsync(admin, product.Id, 100_000m);
+        var warehouse = await InventoryApi.CreateWarehouseAsync(admin);
+        await InventoryApi.ReceiveAsync(admin, warehouse.Id, (phone.Id, 10), (cover.Id, 10));
+        var first = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (phone.Id, 1)));
+        var second = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (phone.Id, 2), (cover.Id, 3)));
+        await CheckoutAsync(other, CheckoutBody("Hà Nội", (phone.Id, 1)));
+
+        var page = await ListOrdersAsync(customer);
+
+        Assert.Equal((1, 20, 2), (page.Page, page.PageSize, page.TotalCount));
+        Assert.Equal(
+            [
+                (second.Id, second.OrderNumber, "PendingPayment", 2_300_000m, 2, second.ExpiresAt),
+                (first.Id, first.OrderNumber, "PendingPayment", 1_000_000m, 1, first.ExpiresAt),
+            ],
+            page.Items.Select(o => (o.Id, o.OrderNumber, o.Status, o.Total, o.ItemCount, o.ExpiresAt)));
+        Assert.True(page.Items[0].CreatedAt >= page.Items[1].CreatedAt);
+    }
+
+    [Fact]
+    public async Task ListOrders_NoOrders_ReturnsAnEmptyPage()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var customer = NewCustomer(factory);
+
+        var page = await ListOrdersAsync(customer);
+
+        Assert.Equal((0, 0), (page.Items.Count, page.TotalCount));
+    }
+
+    [Fact]
+    public async Task ListOrders_SmallPages_SplitTheOrdersWithoutGapsOrRepeats()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var oldest = await PlaceOrderAsync(admin, customer);
+        var middle = await PlaceOrderAsync(admin, customer);
+        var newest = await PlaceOrderAsync(admin, customer);
+
+        var firstPage = await ListOrdersAsync(customer, "page=1&pageSize=2");
+        var secondPage = await ListOrdersAsync(customer, "page=2&pageSize=2");
+
+        Assert.Equal((2, 3), (firstPage.PageSize, firstPage.TotalCount));
+        Assert.Equal([newest, middle], firstPage.Items.Select(o => o.Id));
+        Assert.Equal((2, 3), (secondPage.Page, secondPage.TotalCount));
+        Assert.Equal([oldest], secondPage.Items.Select(o => o.Id));
+    }
+
+    [Theory]
+    [InlineData("page=0", "page")]
+    [InlineData("pageSize=0", "pageSize")]
+    [InlineData("pageSize=101", "pageSize")]
+    public async Task ListOrders_InvalidPaging_Returns400WithFieldError(string query, string field)
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var customer = NewCustomer(factory);
+
+        var problem = await ProblemResponse.ReadAsync(await customer.GetAsync($"{OrdersUrl}?{query}", Token));
+
+        Assert.Equal((HttpStatusCode.BadRequest, "validation_failed"), (problem.Status, problem.Code));
+        Assert.True(problem.Body.GetProperty("errors").TryGetProperty(field, out _), problem.RawBody);
+    }
+
+    public static TheoryData<string> OrderUrls() => new() { OrdersUrl, OrderUrl(Guid.CreateVersion7()) };
+
+    [Theory]
+    [MemberData(nameof(OrderUrls))]
+    public async Task Orders_Anonymous_Returns401(string url)
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var visitor = factory.CreateApiClient();
+
+        var response = await visitor.GetAsync(url, Token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("WarehouseStaff")]
+    [InlineData("Admin")]
+    public async Task Orders_StaffAndAdmin_Get403EvenForTheirOwnUserId(string role)
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var customerId = Guid.CreateVersion7();
+        using var customer = factory.CreateApiClientAs(customerId, "Customer");
+        var orderId = await PlaceOrderAsync(admin, customer);
+        using var staff = factory.CreateApiClientAs(customerId, role); // same user id, staff role
+
+        var list = await staff.GetAsync(OrdersUrl, Token);
+        var detail = await staff.GetAsync(OrderUrl(orderId), Token);
+
+        Assert.Equal((HttpStatusCode.Forbidden, HttpStatusCode.Forbidden), (list.StatusCode, detail.StatusCode));
+    }
+
     /// <summary>Places a one-line order for <paramref name="customer"/> with a new SKU and warehouse; returns its id.</summary>
     private static async Task<Guid> PlaceOrderAsync(HttpClient admin, HttpClient customer, decimal price = 1_000_000m)
     {
