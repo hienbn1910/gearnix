@@ -5,6 +5,8 @@ using Gearnix.Api.IntegrationTests.Catalog;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Inventory;
 
+using Npgsql;
+
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
 using static Gearnix.Api.IntegrationTests.Ordering.CartApi;
 using static Gearnix.Api.IntegrationTests.Ordering.OrdersApi;
@@ -164,6 +166,7 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
     [InlineData("page=0", "page")]
     [InlineData("pageSize=0", "pageSize")]
     [InlineData("pageSize=101", "pageSize")]
+    [InlineData("page=10001", "page")]
     public async Task ListOrders_InvalidPaging_Returns400WithFieldError(string query, string field)
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
@@ -173,6 +176,45 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
 
         Assert.Equal((HttpStatusCode.BadRequest, "validation_failed"), (problem.Status, problem.Code));
         Assert.True(problem.Body.GetProperty("errors").TryGetProperty(field, out _), problem.RawBody);
+    }
+
+    [Fact]
+    public async Task Orders_Responses_CarryOnlyTheDocumentedFields()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var orderId = await PlaceOrderAsync(admin, customer);
+
+        var detail = await ReadJsonAsync(await customer.GetAsync(OrderUrl(orderId), Token));
+        var entry = (await ReadJsonAsync(await customer.GetAsync(OrdersUrl, Token))).GetProperty("items")[0];
+
+        // No warehouse, idempotency key, request hash or customer id (issue #71).
+        Assert.Equal(
+            ["createdAt", "expiresAt", "id", "lines", "orderNumber", "serverNow", "shippingAddress", "shippingCity",
+                "shippingName", "shippingPhone", "status", "subtotal", "total"],
+            PropertyNames(detail).Order());
+        Assert.Equal(
+            ["lineTotal", "productName", "quantity", "skuCode", "skuId", "unitPrice", "variantName"],
+            PropertyNames(detail.GetProperty("lines")[0]).Order());
+        Assert.Equal(["createdAt", "expiresAt", "id", "itemCount", "orderNumber", "status", "total"],
+            PropertyNames(entry).Order());
+    }
+
+    [Fact]
+    public async Task Orders_PendingOrderPastItsDeadline_StaysPendingPaymentUntilTheExpiryJobRuns()
+    {
+        await using var factory = new GearnixApiFactory(postgres.ConnectionString);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var orderId = await PlaceOrderAsync(admin, customer);
+        await MoveDeadlineIntoThePastAsync(orderId);
+
+        var detail = await GetOrderAsync(customer, orderId);
+        var list = await ListOrdersAsync(customer);
+
+        Assert.True(detail.ExpiresAt < detail.ServerNow);
+        Assert.Equal(("PendingPayment", "PendingPayment"), (detail.Status, list.Items.Single().Status));
     }
 
     public static TheoryData<string> OrderUrls() => new() { OrdersUrl, OrderUrl(Guid.CreateVersion7()) };
@@ -208,10 +250,10 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
     }
 
     /// <summary>Places a one-line order for <paramref name="customer"/> with a new SKU and warehouse; returns its id.</summary>
-    private static async Task<Guid> PlaceOrderAsync(HttpClient admin, HttpClient customer, decimal price = 1_000_000m)
+    private static async Task<Guid> PlaceOrderAsync(HttpClient admin, HttpClient customer)
     {
         var product = await CreateProductAsync(admin, (await CreateCategoryAsync(admin)).Id);
-        var sku = await CreateSkuAsync(admin, product.Id, price);
+        var sku = await CreateSkuAsync(admin, product.Id, 1_000_000m);
         var warehouse = await InventoryApi.CreateWarehouseAsync(admin);
         await InventoryApi.ReceiveAsync(admin, warehouse.Id, (sku.Id, 5));
         return (await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku.Id, 1)))).Id;
@@ -228,6 +270,20 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
             isActive = true,
         }, Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    /// <summary>
+    /// Sets the payment deadline before the order's creation, as if the customer waited too long. No endpoint can do
+    /// that, and the expiry job (W4-03) does not exist yet.
+    /// </summary>
+    private async Task MoveDeadlineIntoThePastAsync(Guid orderId)
+    {
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync(Token);
+        await using var command = new NpgsqlCommand(
+            "UPDATE orders SET expires_at = created_at - interval '1 second' WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", orderId);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
     }
 
     /// <summary>The problem body without traceId, which differs on every request.</summary>

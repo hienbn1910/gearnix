@@ -46,7 +46,11 @@ internal static class OrdersApi
     public static async Task<OrderCreatedBody> CheckoutAsync(HttpClient client, object body, string? key = null) =>
         await ReadOrderAsync(await PostCheckoutAsync(client, body, key), HttpStatusCode.Created);
 
-    public static async Task<OrderCreatedBody> ReadOrderAsync(HttpResponseMessage response, HttpStatusCode expected)
+    public static Task<OrderCreatedBody> ReadOrderAsync(HttpResponseMessage response, HttpStatusCode expected) =>
+        ReadAsync<OrderCreatedBody>(response, expected);
+
+    /// <summary>The body of <paramref name="response"/>; fails with the response text when the status is not the expected one.</summary>
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response, HttpStatusCode expected)
     {
         if (response.StatusCode != expected)
         {
@@ -55,38 +59,20 @@ internal static class OrdersApi
                 await response.Content.ReadAsStringAsync(Token));
         }
 
-        return await response.Content.ReadFromJsonAsync<OrderCreatedBody>(Token)
-            ?? throw new InvalidOperationException("Empty order body.");
+        return await response.Content.ReadFromJsonAsync<T>(Token)
+            ?? throw new InvalidOperationException($"Empty {typeof(T).Name} body.");
     }
+
     public static string OrderUrl(Guid orderId) => $"{OrdersUrl}/{orderId}";
 
     /// <summary>GET /api/orders/{id}, expecting the order (200).</summary>
-    public static async Task<OrderDetailBody> GetOrderAsync(HttpClient client, Guid orderId)
-    {
-        var response = await client.GetAsync(OrderUrl(orderId), Token);
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            throw new InvalidOperationException(
-                $"Expected 200, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Token)}");
-        }
-
-        return await response.Content.ReadFromJsonAsync<OrderDetailBody>(Token)
-            ?? throw new InvalidOperationException("Empty order body.");
-    }
+    public static async Task<OrderDetailBody> GetOrderAsync(HttpClient client, Guid orderId) =>
+        await ReadAsync<OrderDetailBody>(await client.GetAsync(OrderUrl(orderId), Token), HttpStatusCode.OK);
 
     /// <summary>GET /api/orders with an optional query string, expecting a page (200).</summary>
-    public static async Task<PageBody<OrderSummaryBody>> ListOrdersAsync(HttpClient client, string query = "")
-    {
-        var response = await client.GetAsync(query.Length == 0 ? OrdersUrl : $"{OrdersUrl}?{query}", Token);
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            throw new InvalidOperationException(
-                $"Expected 200, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Token)}");
-        }
-
-        return await response.Content.ReadFromJsonAsync<PageBody<OrderSummaryBody>>(Token)
-            ?? throw new InvalidOperationException("Empty page body.");
-    }
+    public static async Task<PageBody<OrderSummaryBody>> ListOrdersAsync(HttpClient client, string query = "") =>
+        await ReadAsync<PageBody<OrderSummaryBody>>(
+            await client.GetAsync(query.Length == 0 ? OrdersUrl : $"{OrdersUrl}?{query}", Token), HttpStatusCode.OK);
 
     /// <summary>How many orders the customer has: only the database can show that nothing was stored.</summary>
     public static async Task<long> CountOrdersAsync(string connectionString, Guid customerId)
