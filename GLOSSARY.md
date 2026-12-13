@@ -48,7 +48,7 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 |---|---|---|
 | **Cart** | A signed-in customer's list of SKUs before checkout; one per customer, kept until checkout. Does not reserve stock and always shows current prices (no snapshot) | basket |
 | **Cart line** | One SKU in a cart with its quantity. A SKU appears at most once per cart. A line whose SKU or product was deactivated after it was added stays in the cart, marked unavailable and left out of the total, until the customer removes it | cart item |
-| **Checkout** | Turning the cart into an order and reserving stock | purchase |
+| **Checkout** | Turning the lines the customer confirmed from their cart into one order: their stock is reserved in a single warehouse, their prices are snapshotted, and they leave the cart. Repeating a checkout with the same idempotency key returns the same order | purchase |
 | **Order** | Statuses: `PendingPayment`, `Paid`, `Shipped`, `Completed`, `Cancelled`, `Expired` | |
 | **Order line** | One SKU in an order, with a price snapshot | order item |
 | **Snapshot** | Price/name copied into an order line at checkout | |

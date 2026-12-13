@@ -306,11 +306,15 @@ Hạn thanh toán lưu ở đơn hàng (`orders.ExpiresAt`), không lưu ở res
 | Status | text | Xem §7.3 |
 | WarehouseId | uuid | Kho giao hàng |
 | Subtotal, Total | numeric(18,2) | `Total = Subtotal` (không có phí ship hay giảm giá trong phạm vi) |
-| IdempotencyKey | text | `UNIQUE (CustomerId, IdempotencyKey)` |
+| IdempotencyKey | text | `UNIQUE (CustomerId, IdempotencyKey)`; UUID của client, lưu dạng chữ thường |
 | RequestHash | text | SHA-256 của request đặt hàng đã chuẩn hóa (§7.7) |
-| ShippingName, ShippingPhone, ShippingAddress, ShippingCity | text | |
+| ShippingName, ShippingPhone, ShippingAddress, ShippingCity | text | Tối đa 100, 20, 200 và 100 ký tự |
 | ExpiresAt | timestamptz | Hạn thanh toán |
+| CreatedAt, UpdatedAt | timestamptz | |
 | PaidAt, ShippedAt, CompletedAt, CancelledAt, ExpiredAt | timestamptz? | Ghi khi đơn chuyển sang trạng thái tương ứng |
+
+- Ràng buộc: `CHECK (Status IN ('PendingPayment','Paid','Shipped','Completed','Cancelled','Expired'))`,
+  `CHECK (Subtotal > 0)`, `CHECK (Total = Subtotal)`.
 
 `Status` là nguồn sự thật duy nhất cho biết đơn kết thúc vì sao: `Cancelled` (khách hủy) hoặc `Expired`
 (quá hạn thanh toán). Không có cột lý do hủy riêng, nên hai thông tin không bao giờ mâu thuẫn nhau.
@@ -326,6 +330,9 @@ Hạn thanh toán lưu ở đơn hàng (`orders.ExpiresAt`), không lưu ở res
 | UnitPrice | numeric(18,2) | Sao chép lúc đặt hàng |
 | Quantity | int | |
 | LineTotal | numeric(18,2) | `UnitPrice * Quantity` |
+
+- Mỗi SKU một dòng trong một đơn. Ràng buộc: `CHECK (Quantity BETWEEN 1 AND 5)`, `CHECK (UnitPrice >= 0)`,
+  `CHECK (LineTotal = UnitPrice * Quantity)`; khóa ngoại tới `orders` với `ON DELETE RESTRICT` (đơn không bao giờ bị xóa).
 
 ### 6.4 Payment
 
@@ -359,11 +366,12 @@ Hạn thanh toán lưu ở đơn hàng (`orders.ExpiresAt`), không lưu ở res
 | carts | unique `CustomerId` | Tìm giỏ hàng, mỗi khách một giỏ |
 | stock_reservations | unique `(OrderId, SkuId)` | Trả / cam kết / xuất hàng (tìm reservation của một đơn); mỗi SKU một reservation trong một đơn |
 | orders | unique `OrderNumber`; unique `(CustomerId, IdempotencyKey)`; `(CustomerId, CreatedAt DESC)`; `(Status, CreatedAt)`; partial `(ExpiresAt) WHERE Status = 'PendingPayment'` | Đơn của tôi, danh sách admin, **job hết hạn** |
-| order_lines | `(OrderId)` | Chi tiết đơn |
+| order_lines | unique `(OrderId, SkuId)` | Chi tiết đơn; mỗi SKU một dòng trong một đơn |
 | payments | unique `ProviderTransactionId`; `(OrderId)` | Loại webhook trùng |
 
 - **Mã đơn hàng:** sinh từ sequence `order_number_seq` của PostgreSQL, an toàn khi có nhiều request đồng thời.
-  Định dạng `GN-{yyyyMMdd}-{seq:D6}`, ngày theo giờ Việt Nam (`Asia/Ho_Chi_Minh`).
+  Định dạng `GN-{yyyyMMdd}-{seq:D6}`, ngày theo giờ Việt Nam: offset cố định UTC+7, vì Việt Nam không đổi giờ mùa hè
+  và offset cố định không cần dữ liệu múi giờ trong container.
   Sequence không bao giờ reset; được phép nhảy số.
 - **Đồng hồ:** `TimeProvider` của ứng dụng là nguồn thời gian duy nhất — không dùng `now()` của database — để test điều khiển được thời gian.
 
@@ -455,24 +463,31 @@ PendingPayment ─┼──────────► Expired   (quá hạn tha
 - SKU không tồn tại hoặc không đặt được (SKU hoặc sản phẩm ngừng bán) thì không thêm được: `404`.
   Dòng có SKU hoặc sản phẩm bị ngừng bán sau khi đã thêm vẫn ở lại trong giỏ, được đánh dấu không còn bán và không tính
   vào tổng, cho tới khi khách xóa nó; không đổi được số lượng của dòng đó nữa.
-- Sau khi đặt hàng thành công, các sản phẩm đã đặt được xóa khỏi giỏ **trong cùng transaction**.
-- **Mỗi khách có tối đa 3 đơn `PendingPayment`.** Lần đặt thứ tư trả `409 too_many_pending_orders`.
-  Nếu không giới hạn, một người có thể khóa hết hàng bằng các đơn không thanh toán.
+- Request đặt hàng mang theo các dòng khách đã xác nhận (§7.7). Sau khi đặt hàng thành công, các SKU đó được xóa khỏi
+  giỏ **trong cùng transaction**.
+- **Mỗi khách có tối đa 3 đơn `PendingPayment`** chưa quá hạn thanh toán. Lần đặt thứ tư trả
+  `409 too_many_pending_orders`. Nếu không giới hạn, một người có thể khóa hết hàng bằng các đơn không thanh toán.
+  Đơn đã quá hạn mà job hết hạn chưa xử lý tới thì không bị tính.
 
 ### 7.7 Idempotency khi đặt hàng
 
 - `POST /api/orders` bắt buộc có header `Idempotency-Key`: UUID do client sinh, mỗi lần thử đặt hàng một key.
 - Database bảo đảm `UNIQUE (CustomerId, IdempotencyKey)`.
-- `RequestHash` là SHA-256 của request đã chuẩn hóa (các dòng giỏ sắp theo `SkuId`, cộng thông tin giao hàng).
+- Body của request mang các dòng đơn (`skuId`, `quantity`) và thông tin giao hàng, chứ không chỉ trỏ tới giỏ: sau khi
+  đặt hàng thành công, giỏ không còn các dòng đó, nên một lần gửi lại vẫn phải mô tả đúng đơn cũ.
+- `RequestHash` là SHA-256 của request đã chuẩn hóa (các dòng sắp theo `SkuId`, cộng thông tin giao hàng đã bỏ khoảng
+  trắng hai đầu).
+- Key được kiểm tra **trước** SKU, nên một lần gửi lại vẫn nhận được đơn của nó dù SKU đã bị ngừng bán.
 
 | Tình huống | Kết quả |
 |---|---|
-| Cùng key, cùng hash | Trả về **đơn đã có** với cùng phản hồi (`200`); không tạo đơn mới |
+| Cùng key, cùng hash | Trả về **đơn đã có** với cùng dạng phản hồi, mang giá trị hiện tại của đơn (`200`); không tạo đơn mới |
 | Cùng key, khác hash | `409 idempotency_key_reused` |
 | Lần thử trước thất bại (ví dụ hết hàng) | Không có gì được lưu, nên thử lại với cùng key sẽ chạy lại |
-| Hai request đồng thời cùng key | Một request insert thành công; request còn lại gặp lỗi vi phạm ràng buộc duy nhất |
+| Hai request đồng thời cùng key | Các lần đặt hàng của một khách chạy lần lượt (§8.1): request thứ hai thấy đơn của request đầu và trả đơn đó |
 
-Trong PostgreSQL, lỗi vi phạm ràng buộc duy nhất **làm hỏng transaction hiện tại**. Phải rollback, rồi đọc đơn đã có bằng một truy vấn mới.
+Unique index vẫn là lớp chặn cuối cùng. Trong PostgreSQL, lỗi vi phạm ràng buộc duy nhất **làm hỏng transaction hiện
+tại**. Phải rollback, rồi đọc đơn đã có bằng một truy vấn mới.
 
 ### 7.8 Hết hạn giữ hàng
 
@@ -545,24 +560,31 @@ Người gọi phải là chủ của payment: khách không thể thanh toán �
 
 **Trước transaction.** Giữ transaction thật ngắn: các dòng tồn kho đã giữ bị khóa cho tới khi commit.
 
-1. Bắt buộc Customer đã đăng nhập, có header CSRF (§11.5) và `Idempotency-Key`.
-2. Kiểm tra đầu vào (thông tin giao hàng, giỏ có ít nhất một dòng) và tính `RequestHash`.
-3. Nếu khách đã có đơn với key này: cùng hash → trả đơn đó; khác hash → `409 idempotency_key_reused`.
-4. Nếu khách đang có 3 đơn `PendingPayment` → `409 too_many_pending_orders`.
-5. Lấy các dòng trong giỏ và SKU từ Catalog (chỉ SKU đang hoạt động, giá hiện tại). Tính tiền từng dòng và tổng đơn.
-6. Lập danh sách kho ứng viên (§7.4).
+1. Bắt buộc Customer đã đăng nhập, có header CSRF (§11.5) và `Idempotency-Key` (một UUID; nếu không → `400`).
+2. Kiểm tra body: 1–20 dòng, mỗi dòng 1–5 sản phẩm, không trùng SKU; bắt buộc tên, số điện thoại, địa chỉ và thành phố
+   giao hàng. Tính `RequestHash`.
+3. Nếu khách đã có đơn với key này: cùng hash → trả đơn đó (`200`); khác hash → `409 idempotency_key_reused`.
+4. Nếu khách đang có 3 đơn `PendingPayment` chưa quá hạn → `409 too_many_pending_orders`.
+5. Lấy SKU từ Catalog. SKU không tồn tại hoặc không đặt được → `409 sku_unavailable` kèm id của chúng.
+   Snapshot tên và giá hiện tại; tính tiền từng dòng và tổng đơn.
+6. Lập danh sách kho ứng viên từ các kho đang hoạt động của Inventory (§7.4). So thành phố không phân biệt hoa thường
+   và bỏ khoảng trắng hai đầu.
 
 **Mỗi kho ứng viên một transaction.**
 
-7. Giữ hàng cho mọi dòng theo thứ tự `SkuId` (§7.2). Một dòng thất bại → rollback và thử kho tiếp theo.
-8. Lấy mã đơn tiếp theo; thêm đơn (`PendingPayment`, `ExpiresAt`), các dòng đơn (snapshot) và các reservation (`Active`).
-9. Xóa các sản phẩm đã đặt khỏi giỏ.
-10. Commit. Nếu gặp deadlock hoặc lỗi serialization, chạy lại toàn bộ transaction (§11.3).
+7. Lấy advisory lock cấp transaction cho khách này (`pg_advisory_xact_lock`), để các lần đặt hàng của một khách chạy
+   lần lượt. Lặp lại bước 3 và 4 khi đang giữ khóa: đây là lần kiểm tra quyết định khi các request tranh chấp.
+8. Giữ hàng cho mọi dòng theo thứ tự `SkuId` (§7.2). Một dòng thất bại → rollback và thử kho tiếp theo.
+9. Lấy mã đơn tiếp theo; thêm đơn (`PendingPayment`, `ExpiresAt`) và các dòng đơn (snapshot).
+   Các reservation (`Active`) do bước giữ hàng ghi.
+10. Xóa các SKU đã đặt khỏi giỏ.
+11. Commit. Nếu gặp deadlock hoặc lỗi serialization, chạy lại toàn bộ transaction (§11.3).
 
 **Sau transaction.**
 
-11. Trả `201` kèm id đơn, mã đơn, tổng tiền, `ExpiresAt` và `ServerNow`.
-12. Lỗi: không kho nào đáp ứng được → `409 out_of_stock` kèm các SKU bị thiếu; đầu vào sai → `400`; chưa đăng nhập → `401`.
+12. Trả `201` kèm header `Location` và `{ id, orderNumber, status, total, expiresAt, serverNow }`.
+13. Lỗi: không kho nào đáp ứng được → `409 out_of_stock` kèm `skuIds`: SKU thiếu đầu tiên của mỗi kho đã thử, không
+    lặp lại (mọi SKU nếu không có kho nào đang hoạt động); đầu vào sai → `400`; chưa đăng nhập → `401`.
 
 ### 8.2 Webhook thanh toán — `POST /api/payments/webhook`
 
@@ -609,7 +631,7 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | GET | `/cart` | Customer | Cả giỏ, không phân trang (tối đa 20 dòng, §7.6); giá và trạng thái hàng hiện tại |
 | PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }`: đặt số lượng (1–5); trả về giỏ |
 | DELETE | `/cart/items/{skuId}` | Customer | Trả về giỏ; SKU không có trong giỏ không phải lỗi |
-| POST | `/orders` | Customer | Header `Idempotency-Key`; có rate limit |
+| POST | `/orders` | Customer | Header `Idempotency-Key`; body `{ items: [{ skuId, quantity }], shippingName, shippingPhone, shippingAddress, shippingCity }`; `201` đơn mới, `200` khi gửi lại cùng key (§7.7, §8.1); có rate limit (W4-06) |
 | GET | `/orders` | Customer | Chỉ đơn của mình |
 | GET | `/orders/{id}` | Customer | Chỉ đơn của mình; nếu không → `404` |
 | POST | `/orders/{id}/cancel` | Customer | Đơn của mình, chỉ khi `PendingPayment` |
@@ -649,7 +671,8 @@ Các mã lỗi chung: `validation_failed` (400, kèm `errors` theo tên field d�
 `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409, dùng khi không có mã nghiệp vụ nào),
 `rate_limited` (429), `internal_error` (500 và mọi 5xx khác, không bao giờ lộ chi tiết exception), `database_unavailable`
 (503, lỗi database tạm thời), `service_unavailable` (503 khác), `bad_request` (mọi 4xx khác, ví dụ 415).
-Các mã lỗi nghiệp vụ: `out_of_stock`, `invalid_status`, `too_many_pending_orders`, `idempotency_key_reused`,
+Các mã lỗi nghiệp vụ: `out_of_stock` (409, kèm các `skuIds` bị thiếu), `sku_unavailable` (409, một SKU trong đơn không
+tồn tại hoặc không đặt được, kèm `skuIds`), `invalid_status`, `too_many_pending_orders`, `idempotency_key_reused`,
 `adjustment_below_reserved` (§7.10), `email_taken` (409, đăng ký), `invalid_credentials` (401, đăng nhập: email không
 tồn tại, sai mật khẩu và tài khoản bị khóa trả lời giống hệt nhau), `csrf_header_missing` (403, §11.5),
 `sku_code_taken` (409), `slug_conflict` (409, hai mục cùng tên được tạo cùng lúc),
@@ -1130,6 +1153,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-03 | Giỏ hàng (W3-01): mỗi khách một giỏ, giữ tới khi đặt hàng, chỉ dùng giá hiện tại (`GLOSSARY.md`: Cart, Cart line); tối đa 20 dòng, mã lỗi `cart_full` (§7.6, §9); được thêm SKU hết hàng; dòng có SKU hoặc sản phẩm bị ngừng bán vẫn ở lại, đánh dấu không còn bán và không tính vào tổng; PUT và DELETE trả về giỏ; `GetSkusForCheckoutAsync` có từ W3-01 (§5.2) (#58) | Chủ dự án |
 | 2026-12-12 | Giữ hàng (W3-02): `stock_reservations` thêm `CreatedAt`/`UpdatedAt`, các ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.2, §6.6); các thao tác giữ hàng bắt buộc chạy trong transaction của bên gọi, reserve dừng ở SKU thiếu hàng đầu tiên, release/commit/ship trả về số reservation đã đổi (0 khi gọi lại hoặc sai trạng thái); làm rõ Reservation (`GLOSSARY.md`) (#63) | Chủ dự án |
 
+| 2026-12-13 | Thiết kế đặt hàng (W3-03): request đặt hàng mang theo các dòng và thông tin giao hàng, nên gửi lại cùng key vẫn khớp sau khi giỏ đã được dọn (§7.7, `GLOSSARY.md`: Checkout); key được kiểm tra trước SKU; gửi lại trả giá trị hiện tại của đơn với `200`; các lần đặt hàng của một khách chạy lần lượt nhờ advisory lock cấp transaction, và việc kiểm tra key cùng số đơn chờ được lặp lại khi giữ khóa (§8.1); đơn chờ đã quá hạn không tính vào giới hạn 3 đơn (§7.6); mã lỗi mới `sku_unavailable` và `skuIds` trong `out_of_stock` (§9); `orders` thêm `CreatedAt`/`UpdatedAt` và các ràng buộc, `order_lines` thêm ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.3, §6.6); mã đơn dùng offset cố định UTC+7 thay cho múi giờ `Asia/Ho_Chi_Minh` (§6.6); rate limit cho `POST /orders` vẫn thuộc W4-06 | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở
