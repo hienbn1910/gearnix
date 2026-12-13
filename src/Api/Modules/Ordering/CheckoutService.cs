@@ -4,6 +4,7 @@ using System.Text.Json;
 using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Time;
 using Gearnix.Api.Data;
+using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Catalog;
 using Gearnix.Api.Modules.Catalog.Dtos;
 using Gearnix.Api.Modules.Inventory;
@@ -11,6 +12,7 @@ using Gearnix.Api.Modules.Inventory.Dtos;
 using Gearnix.Api.Modules.Ordering.Dtos;
 using Gearnix.Api.Modules.Ordering.Entities;
 
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
 namespace Gearnix.Api.Modules.Ordering;
@@ -40,16 +42,11 @@ public sealed class CheckoutService(
     {
         var checkout = Normalize(idempotencyKey, request);
 
-        // The key comes first, before the SKUs: a repeat must get its order even if a SKU was deactivated since.
-        if (await orders.FindByIdempotencyKeyAsync(customerId, checkout.IdempotencyKey, cancellationToken) is { } existing)
+        // A first, unlocked look: most repeats and refusals end here without opening a transaction. The key comes
+        // before the SKUs, so a repeat gets its order even if a SKU was deactivated since.
+        if (await CheckKeyAndLimitAsync(customerId, checkout, cancellationToken) is { } early)
         {
-            return Repeat(existing, checkout);
-        }
-
-        if (await orders.CountPendingOrdersAsync(customerId, UtcClock.UtcNow(timeProvider), cancellationToken)
-            >= MaxPendingOrders)
-        {
-            return OrderingErrors.TooManyPendingOrders;
+            return early;
         }
 
         // Everything that can be read or computed is done before any transaction opens, to keep it short: reserved stock
@@ -73,14 +70,33 @@ public sealed class CheckoutService(
         var shortSkuIds = new List<Guid>();
         foreach (var warehouse in candidates)
         {
-            var attempt = await TransactionRetry.RunAsync(
-                ct => TryPlaceInWarehouseAsync(customerId, checkout, lines, warehouse.Id, ct), cancellationToken);
-            if (attempt.Order is { } order)
+            AttemptOutcome attempt;
+            try
             {
-                logger.LogInformation(
-                    "Order {OrderNumber} ({OrderId}) created by {UserId} in {WarehouseId}",
-                    order.OrderNumber, order.Id, customerId, warehouse.Id);
-                return new CheckoutResult(order, IsNew: true);
+                attempt = await TransactionRetry.RunAsync(
+                    ct => TryPlaceInWarehouseAsync(customerId, checkout, lines, warehouse.Id, ct), cancellationToken);
+            }
+            catch (DbUpdateException exception)
+                when (DatabaseFailures.IsUniqueViolation(exception, OrderConfiguration.IdempotencyKeyUniqueIndex))
+            {
+                // The last line of defense (Workflow.md §7.7): the customer lock makes this unreachable in practice. The
+                // failed transaction is already rolled back (disposed), so a new query can read the winner's order.
+                orders.ClearTracked();
+                var winner = await orders.FindByIdempotencyKeyAsync(customerId, checkout.IdempotencyKey, cancellationToken)
+                    ?? throw new InvalidOperationException("The idempotency key was taken by an order that is not there.");
+                return Repeat(winner, checkout);
+            }
+
+            if (attempt.Final is { } final)
+            {
+                if (final is { IsSuccess: true, Value: { IsNew: true, Order: var order } })
+                {
+                    logger.LogInformation(
+                        "Order {OrderNumber} ({OrderId}) created by {UserId} in {WarehouseId}",
+                        order.OrderNumber, order.Id, customerId, warehouse.Id);
+                }
+
+                return final;
             }
 
             if (attempt.ShortSkuId is { } shortSkuId && !shortSkuIds.Contains(shortSkuId))
@@ -97,9 +113,32 @@ public sealed class CheckoutService(
     }
 
     /// <summary>
-    /// One attempt in one warehouse, in its own transaction: reserve every line, then write the order and its lines and
-    /// remove them from the cart. A short line rolls everything back (disposing the transaction) and is returned, so
-    /// the next warehouse can be tried. Run through <see cref="TransactionRetry"/>, so it must start from a clean slate.
+    /// The answer when the checkout must not go on: the key already has an order (a repeat, or a reused key), or the
+    /// customer already holds <see cref="MaxPendingOrders"/> unpaid orders inside their deadline. <c>null</c> to go on.
+    /// </summary>
+    private async Task<Result<CheckoutResult>?> CheckKeyAndLimitAsync(
+        Guid customerId, NormalizedCheckout checkout, CancellationToken cancellationToken)
+    {
+        if (await orders.FindByIdempotencyKeyAsync(customerId, checkout.IdempotencyKey, cancellationToken) is { } existing)
+        {
+            return Repeat(existing, checkout);
+        }
+
+        var pending = await orders.CountPendingOrdersAsync(customerId, UtcClock.UtcNow(timeProvider), cancellationToken);
+        if (pending >= MaxPendingOrders)
+        {
+            return OrderingErrors.TooManyPendingOrders;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// One attempt in one warehouse, in its own transaction. It first takes the customer's checkout lock, so this
+    /// customer's checkouts run one at a time, and repeats the key and limit checks under it: their answer is final when
+    /// requests race (Workflow.md §8.1). Then it reserves every line, writes the order and its lines and removes them
+    /// from the cart. A short line rolls everything back (disposing the transaction) and is returned, so the next
+    /// warehouse can be tried. Run through <see cref="TransactionRetry"/>, so it must start from a clean slate.
     /// </summary>
     private async Task<AttemptOutcome> TryPlaceInWarehouseAsync(
         Guid customerId, NormalizedCheckout checkout, IReadOnlyList<PricedLine> lines, Guid warehouseId,
@@ -107,6 +146,14 @@ public sealed class CheckoutService(
     {
         orders.ClearTracked();
         await using var transaction = await orders.BeginTransactionAsync(cancellationToken);
+
+        // Lock order for the whole checkout: this customer's lock, then stock items in SkuId order, then the cart, then
+        // its lines. Cart writes take only the cart and its lines, so no two writers can wait for each other in a circle.
+        await orders.LockCustomerCheckoutsAsync(customerId, cancellationToken);
+        if (await CheckKeyAndLimitAsync(customerId, checkout, cancellationToken) is { } decided)
+        {
+            return new AttemptOutcome(decided, null);
+        }
 
         var orderId = Guid.CreateVersion7();
         var reserved = await inventory.TryReserveAsync(
@@ -150,7 +197,7 @@ public sealed class CheckoutService(
         }
 
         await transaction.CommitAsync(cancellationToken);
-        return new AttemptOutcome(ToResponse(order, now), null);
+        return new AttemptOutcome(new CheckoutResult(ToResponse(order, now), IsNew: true), null);
     }
 
     /// <summary>
@@ -242,6 +289,9 @@ public sealed class CheckoutService(
         };
     }
 
-    /// <summary>Either the new order, or the first SKU the warehouse was short of.</summary>
-    private sealed record AttemptOutcome(OrderCreatedResponse? Order, Guid? ShortSkuId);
+    /// <summary>
+    /// Either the final answer (a new order, a repeat, or a refusal decided under the lock), or the first SKU the
+    /// warehouse was short of, so the next warehouse is tried.
+    /// </summary>
+    private sealed record AttemptOutcome(Result<CheckoutResult>? Final, Guid? ShortSkuId);
 }

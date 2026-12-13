@@ -14,6 +14,15 @@ public sealed class OrderRepository(AppDbContext dbContext)
         dbContext.Database.BeginTransactionAsync(cancellationToken);
 
     /// <summary>
+    /// Takes the customer's checkout lock: a PostgreSQL advisory lock (a lock on a number the application chooses) held
+    /// until the transaction ends. Another checkout of the same customer waits here; other customers' checkouts use other
+    /// numbers and never wait. The number is a hash of the customer id: two customers sharing one only wait longer.
+    /// </summary>
+    public Task LockCustomerCheckoutsAsync(Guid customerId, CancellationToken cancellationToken) =>
+        dbContext.Database.ExecuteSqlAsync(
+            $"SELECT pg_advisory_xact_lock(hashtextextended({"checkout:" + customerId}, 0))", cancellationToken);
+
+    /// <summary>
     /// The customer's order placed with this idempotency key, or <c>null</c>; one indexed lookup on the unique
     /// (customer_id, idempotency_key) index.
     /// </summary>
