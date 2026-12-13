@@ -1,4 +1,5 @@
 using Gearnix.Api.Data;
+using Gearnix.Api.Data.Configurations;
 using Gearnix.Api.Modules.Ordering.Dtos;
 using Gearnix.Api.Modules.Ordering.Entities;
 
@@ -45,9 +46,9 @@ public sealed class OrderRepository(AppDbContext dbContext)
     /// <summary>The next value of the order-number sequence; safe under concurrency, never reused (gaps allowed).</summary>
     public async Task<long> NextOrderNumberValueAsync(CancellationToken cancellationToken)
     {
-        // The name is written into the SQL, not sent as a parameter: nextval takes a regclass, and a text parameter does
-        // not convert to one. It must stay equal to OrderConfiguration.OrderNumberSequence.
-        var values = await dbContext.Database.SqlQuery<long>($"SELECT nextval('order_number_seq') AS \"Value\"")
+        // nextval takes a regclass: the name goes as a text parameter and is cast to one.
+        var values = await dbContext.Database
+            .SqlQuery<long>($"SELECT nextval({OrderConfiguration.OrderNumberSequence}::regclass) AS \"Value\"")
             .ToListAsync(cancellationToken);
         return values.Single();
     }
