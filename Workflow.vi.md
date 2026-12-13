@@ -1009,7 +1009,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 - [x] **W3-01** (#58) API giỏ hàng.
 - [x] ⭐ **W3-02** (#63) Service giữ hàng của Inventory: `TryReserve`, `Release`, `Commit`, `Ship` (cập nhật nguyên tử, §7.2).
-- [ ] ⭐ **W3-03** Đặt hàng (§8.1): chọn kho, snapshot giá, sequence mã đơn,
+- [ ] ⭐ **W3-03** (#68) Đặt hàng (§8.1): chọn kho, snapshot giá, sequence mã đơn,
   đơn + dòng đơn + reservation + dọn giỏ trong một transaction, idempotency key và request hash,
   giới hạn đơn chờ thanh toán, thử lại khi gặp deadlock/lỗi serialization.
 - [ ] **W3-04** Danh sách và chi tiết đơn của tôi, có kiểm tra quyền sở hữu (test IDOR).

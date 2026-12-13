@@ -1010,7 +1010,7 @@ Every task follows the full process in `Rule.md` §1.
 
 - [x] **W3-01** (#58) Cart API.
 - [x] ⭐ **W3-02** (#63) Inventory reservation service: `TryReserve`, `Release`, `Commit`, `Ship` (atomic updates, §7.2).
-- [ ] ⭐ **W3-03** Checkout (§8.1): warehouse selection, price snapshot, order number sequence,
+- [ ] ⭐ **W3-03** (#68) Checkout (§8.1): warehouse selection, price snapshot, order number sequence,
   order + lines + reservations + cart cleanup in one transaction, idempotency key and request hash,
   pending-order limit, retry on deadlock/serialization failure.
 - [ ] **W3-04** My orders list and detail with ownership checks (IDOR tests).
