@@ -142,7 +142,7 @@ without any cross-site configuration. In development, the Vite dev-server proxy 
 |---|---|---|
 | **Identity** | Users, roles, sign-in | `ICurrentUser` (id, role); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
 | **Catalog** | Categories, products, SKUs, prices, search | `ICatalogService`: `GetSkusForCheckoutAsync(ids)` (W3-01, also used by checkout), `GetSkuSummariesAsync(ids)` (W2-05) |
-| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
+| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetCandidateWarehousesAsync` (W3-03), `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
 | **Ordering** | Carts, orders, order lines, order status machine | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
 | **Payment** | Payments, webhook handling, mock gateway | — |
 

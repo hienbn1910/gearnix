@@ -141,7 +141,7 @@ hoạt động mà không cần cấu hình cross-site. Khi dev, proxy của Vit
 |---|---|---|
 | **Identity** | Người dùng, vai trò, đăng nhập | `ICurrentUser` (id, vai trò); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
 | **Catalog** | Danh mục, sản phẩm, SKU, giá, tìm kiếm | `ICatalogService`: `GetSkusForCheckoutAsync(ids)` (W3-01, checkout dùng lại), `GetSkuSummariesAsync(ids)` (W2-05) |
-| **Inventory** | Kho, tồn kho, sổ biến động, giữ hàng | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
+| **Inventory** | Kho, tồn kho, sổ biến động, giữ hàng | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetCandidateWarehousesAsync` (W3-03), `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
 | **Ordering** | Giỏ hàng, đơn hàng, dòng đơn, máy trạng thái đơn | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
 | **Payment** | Thanh toán, xử lý webhook, cổng thanh toán giả lập | — |
 
