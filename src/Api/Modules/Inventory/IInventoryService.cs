@@ -54,6 +54,15 @@ public interface IInventoryService
     Task<IReadOnlyDictionary<Guid, StockStatus>> GetStockStatusAsync(
         IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// The active warehouses that hold a stock item for <b>every</b> given SKU, in one query, in no particular order:
+    /// the only warehouses that could fulfil an order of these SKUs (Workflow.md §7.4). Stock items are never removed,
+    /// so a warehouse left out could never fulfil it. Holding a stock item says nothing about the units available: only
+    /// <see cref="TryReserveAsync"/> decides that.
+    /// </summary>
+    Task<IReadOnlyList<CandidateWarehouse>> GetCandidateWarehousesAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken);
+
     /// <summary>One page of the stock overview: stock items with exact quantities, least available first.</summary>
     Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
         StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken);

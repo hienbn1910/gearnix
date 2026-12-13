@@ -142,7 +142,7 @@ without any cross-site configuration. In development, the Vite dev-server proxy 
 |---|---|---|
 | **Identity** | Users, roles, sign-in | `ICurrentUser` (id, role); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
 | **Catalog** | Categories, products, SKUs, prices, search | `ICatalogService`: `GetSkusForCheckoutAsync(ids)` (W3-01, also used by checkout), `GetSkuSummariesAsync(ids)` (W2-05) |
-| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
+| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetCandidateWarehousesAsync` (W3-03), `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
 | **Ordering** | Carts, orders, order lines, order status machine | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
 | **Payment** | Payments, webhook handling, mock gateway | — |
 
@@ -307,11 +307,15 @@ The payment deadline is stored on the order (`orders.ExpiresAt`), not on the res
 | Status | text | See §7.3 |
 | WarehouseId | uuid | Fulfilling warehouse |
 | Subtotal, Total | numeric(18,2) | `Total = Subtotal` (no shipping fees or discounts in scope) |
-| IdempotencyKey | text | `UNIQUE (CustomerId, IdempotencyKey)` |
+| IdempotencyKey | text | `UNIQUE (CustomerId, IdempotencyKey)`; the client's UUID, stored lower case |
 | RequestHash | text | SHA-256 of the normalized checkout request (§7.7) |
-| ShippingName, ShippingPhone, ShippingAddress, ShippingCity | text | |
+| ShippingName, ShippingPhone, ShippingAddress, ShippingCity | text | At most 100, 20, 200 and 100 characters |
 | ExpiresAt | timestamptz | Payment deadline |
+| CreatedAt, UpdatedAt | timestamptz | |
 | PaidAt, ShippedAt, CompletedAt, CancelledAt, ExpiredAt | timestamptz? | Set when the order enters that status |
+
+- Constraints: `CHECK (Status IN ('PendingPayment','Paid','Shipped','Completed','Cancelled','Expired'))`,
+  `CHECK (Subtotal > 0)`, `CHECK (Total = Subtotal)`.
 
 `Status` is the single source of truth for why an order ended: `Cancelled` (by the customer) or `Expired`
 (payment deadline passed). There is no separate cancel-reason column, so the two can never disagree.
@@ -327,6 +331,9 @@ The payment deadline is stored on the order (`orders.ExpiresAt`), not on the res
 | UnitPrice | numeric(18,2) | Copied at checkout |
 | Quantity | int | |
 | LineTotal | numeric(18,2) | `UnitPrice * Quantity` |
+
+- One line per SKU per order. Constraints: `CHECK (Quantity BETWEEN 1 AND 5)`, `CHECK (UnitPrice >= 0)`,
+  `CHECK (LineTotal = UnitPrice * Quantity)`; foreign key to `orders` with `ON DELETE RESTRICT` (orders are never deleted).
 
 ### 6.4 Payment
 
@@ -360,11 +367,12 @@ The payment deadline is stored on the order (`orders.ExpiresAt`), not on the res
 | carts | unique `CustomerId` | Cart lookup, one cart per customer |
 | stock_reservations | unique `(OrderId, SkuId)` | Release / commit / ship (find an order's reservations); one reservation per SKU per order |
 | orders | unique `OrderNumber`; unique `(CustomerId, IdempotencyKey)`; `(CustomerId, CreatedAt DESC)`; `(Status, CreatedAt)`; partial `(ExpiresAt) WHERE Status = 'PendingPayment'` | My orders, admin list, **expiry job** |
-| order_lines | `(OrderId)` | Order detail |
+| order_lines | unique `(OrderId, SkuId)` | Order detail; one line per SKU per order |
 | payments | unique `ProviderTransactionId`; `(OrderId)` | Webhook deduplication |
 
 - **Order number:** generated from the PostgreSQL sequence `order_number_seq`, which is safe under concurrency.
-  Format `GN-{yyyyMMdd}-{seq:D6}`, with the date in Vietnam time (`Asia/Ho_Chi_Minh`).
+  Format `GN-{yyyyMMdd}-{seq:D6}`, with the date in Vietnam time: a fixed UTC+7 offset, because Vietnam has no daylight
+  saving time and a fixed offset needs no time-zone data in the container.
   The sequence never resets; gaps are allowed.
 - **Clock:** the application's `TimeProvider` is the only source of time — never the database's `now()` — so tests can control time.
 
@@ -434,7 +442,9 @@ PendingPayment ─┼──────────► Expired   (payment deadli
 
 ### 7.4 Warehouse selection (no order splitting)
 
-1. Build the candidate list: active warehouses, with `City == ShippingCity` first, then ordered by `Code`.
+1. Build the candidate list: active warehouses that hold a stock item for **every** SKU of the order, with
+   `City == ShippingCity` first, then ordered by `Code`. Stock items are never removed, so a warehouse without one
+   can never fulfil the order; skipping it changes no outcome and saves a transaction.
 2. For each candidate, try to reserve **all** order lines in one transaction.
 3. The first warehouse that succeeds fulfils the entire order.
 4. If no warehouse can fulfil the entire order, return `409 Conflict` listing the SKUs that are short.
@@ -456,24 +466,30 @@ PendingPayment ─┼──────────► Expired   (payment deadli
 - A SKU that does not exist or cannot be ordered (inactive SKU or product) cannot be added: `404`.
   A line whose SKU or product was deactivated after it was added stays in the cart, marked unavailable and left out
   of the total, until the customer removes it; its quantity can no longer be changed.
-- After a successful checkout, the ordered items are removed from the cart **in the same transaction**.
-- **A customer may have at most 3 `PendingPayment` orders.** A fourth checkout returns `409 too_many_pending_orders`.
-  Without this limit, one user could lock up all stock with unpaid orders.
+- The checkout request carries the lines the customer confirmed (§7.7). After a successful checkout, those SKUs are
+  removed from the cart **in the same transaction**.
+- **A customer may have at most 3 `PendingPayment` orders** whose payment deadline has not passed yet. A fourth checkout
+  returns `409 too_many_pending_orders`. Without this limit, one user could lock up all stock with unpaid orders.
+  An order past its deadline that the expiry job has not reached yet does not count.
 
 ### 7.7 Checkout idempotency
 
 - `POST /api/orders` requires an `Idempotency-Key` header: a client-generated UUID, one per checkout attempt.
 - The database enforces `UNIQUE (CustomerId, IdempotencyKey)`.
-- `RequestHash` is the SHA-256 of the normalized request (cart lines sorted by `SkuId`, plus shipping details).
+- The request body carries the order lines (`skuId`, `quantity`) and the shipping details, not only a reference to the
+  cart: after a successful checkout the cart no longer holds those lines, so a retry must still describe the same order.
+- `RequestHash` is the SHA-256 of the normalized request (lines sorted by `SkuId`, plus the trimmed shipping details).
+- The key is checked **before** the SKUs, so a retry still gets its order after a SKU was deactivated.
 
 | Situation | Result |
 |---|---|
-| Same key, same hash | Return the **existing** order with the same response (`200`); no new order |
+| Same key, same hash | Return the **existing** order in the same response shape, with its current values (`200`); no new order |
 | Same key, different hash | `409 idempotency_key_reused` |
 | Previous attempt failed (e.g. out of stock) | Nothing was stored, so a retry with the same key runs again |
-| Two concurrent requests with the same key | One insert succeeds; the other hits a unique violation |
+| Two concurrent requests with the same key | Checkouts of one customer run one at a time (§8.1): the second finds the first's order and returns it |
 
-In PostgreSQL a unique violation **aborts the current transaction**. Roll it back, then load the existing order in a new query.
+The unique index stays as the last line of defence. In PostgreSQL a unique violation **aborts the current transaction**.
+Roll it back, then load the existing order in a new query.
 
 ### 7.8 Reservation expiry
 
@@ -546,24 +562,32 @@ The caller must own the payment: a customer cannot pay for someone else's order,
 
 **Before the transaction.** Keep the transaction short: reserved stock rows stay locked until commit.
 
-1. Require an authenticated Customer, the CSRF header (§11.5) and an `Idempotency-Key`.
-2. Validate input (shipping details, at least one cart line) and compute `RequestHash`.
-3. If this customer already has an order with this key: same hash → return it; different hash → `409 idempotency_key_reused`.
-4. If the customer already has 3 `PendingPayment` orders → `409 too_many_pending_orders`.
-5. Load the cart lines and the SKUs from Catalog (active only, current prices). Compute line totals and the order total.
-6. Build the candidate warehouse list (§7.4).
+1. Require an authenticated Customer, the CSRF header (§11.5) and an `Idempotency-Key` (a UUID; otherwise `400`).
+2. Validate the body: 1–20 lines, 1–5 units each, no SKU twice; shipping name, phone, address and city required.
+   Compute `RequestHash`.
+3. If this customer already has an order with this key: same hash → return it (`200`); different hash →
+   `409 idempotency_key_reused`.
+4. If the customer already has 3 `PendingPayment` orders whose deadline has not passed → `409 too_many_pending_orders`.
+5. Load the SKUs from Catalog. Any SKU that does not exist or cannot be ordered → `409 sku_unavailable` with its ids.
+   Snapshot names and current prices; compute line totals and the order total.
+6. Build the candidate warehouse list from Inventory: active warehouses holding a stock item for every SKU (§7.4).
+   Cities match ignoring case and surrounding spaces.
 
 **One transaction per candidate warehouse.**
 
-7. Reserve every line in `SkuId` order (§7.2). If any line fails → roll back and try the next warehouse.
-8. Get the next order number; insert the order (`PendingPayment`, `ExpiresAt`), its order lines (snapshots) and its reservations (`Active`).
-9. Remove the ordered items from the cart.
-10. Commit. On a deadlock or serialization failure, retry the whole transaction (§11.3).
+7. Take a transaction-level advisory lock for this customer (`pg_advisory_xact_lock`), so one customer's checkouts run
+   one at a time. Repeat steps 3 and 4 under the lock: they decide the outcome when requests race.
+8. Reserve every line in `SkuId` order (§7.2). If any line fails → roll back and try the next warehouse.
+9. Get the next order number; insert the order (`PendingPayment`, `ExpiresAt`) and its order lines (snapshots).
+   The reservations (`Active`) are written by the reserve step.
+10. Remove the ordered SKUs from the cart.
+11. Commit. On a deadlock or serialization failure, retry the whole transaction (§11.3).
 
 **After the transaction.**
 
-11. Return `201` with the order id, order number, total, `ExpiresAt` and `ServerNow`.
-12. Errors: no warehouse can fulfil the order → `409 out_of_stock` with the short SKUs; invalid input → `400`; not signed in → `401`.
+12. Return `201` with a `Location` header and `{ id, orderNumber, status, total, expiresAt, serverNow }`.
+13. Errors: no warehouse can fulfil the order → `409 out_of_stock` with `skuIds`: the first short SKU of each warehouse
+    tried, without repeats (every SKU when there is no candidate warehouse); invalid input → `400`; not signed in → `401`.
 
 ### 8.2 Payment webhook — `POST /api/payments/webhook`
 
@@ -610,7 +634,7 @@ category tree is small, created by hand and needed whole for the storefront menu
 | GET | `/cart` | Customer | Whole cart, not paginated (at most 20 lines, §7.6); current prices and stock status |
 | PUT | `/cart/items/{skuId}` | Customer | Body `{ quantity }`: sets the quantity (1–5); returns the cart |
 | DELETE | `/cart/items/{skuId}` | Customer | Returns the cart; a SKU not in the cart is not an error |
-| POST | `/orders` | Customer | `Idempotency-Key` header; rate limited |
+| POST | `/orders` | Customer | `Idempotency-Key` header; body `{ items: [{ skuId, quantity }], shippingName, shippingPhone, shippingAddress, shippingCity }`; `201` new order, `200` same key repeated (§7.7, §8.1); rate limited (W4-06) |
 | GET | `/orders` | Customer | Own orders only |
 | GET | `/orders/{id}` | Customer | Own order only; otherwise `404` |
 | POST | `/orders/{id}/cancel` | Customer | Own order, `PendingPayment` only |
@@ -650,7 +674,8 @@ Generic error codes: `validation_failed` (400, with an `errors` map of camelCase
 `forbidden` (403), `not_found` (404), `method_not_allowed` (405), `conflict` (409, fallback when no business code applies),
 `rate_limited` (429), `internal_error` (500 and any other 5xx, never exposes exception details), `database_unavailable`
 (503, temporary database failure), `service_unavailable` (any other 503), `bad_request` (any other 4xx, e.g. 415).
-Business error codes: `out_of_stock`, `invalid_status`, `too_many_pending_orders`, `idempotency_key_reused`,
+Business error codes: `out_of_stock` (409, with the short `skuIds`), `sku_unavailable` (409, a SKU in the checkout
+does not exist or cannot be ordered, with its `skuIds`), `invalid_status`, `too_many_pending_orders`, `idempotency_key_reused`,
 `adjustment_below_reserved` (§7.10), `email_taken` (409, register), `invalid_credentials` (401, login: unknown email,
 wrong password and locked account all look the same), `csrf_header_missing` (403, §11.5),
 `sku_code_taken` (409), `slug_conflict` (409, two items with the same name created at the same moment),
@@ -987,7 +1012,7 @@ Every task follows the full process in `Rule.md` §1.
 
 - [x] **W3-01** (#58) Cart API.
 - [x] ⭐ **W3-02** (#63) Inventory reservation service: `TryReserve`, `Release`, `Commit`, `Ship` (atomic updates, §7.2).
-- [ ] ⭐ **W3-03** Checkout (§8.1): warehouse selection, price snapshot, order number sequence,
+- [ ] ⭐ **W3-03** (#68) Checkout (§8.1): warehouse selection, price snapshot, order number sequence,
   order + lines + reservations + cart cleanup in one transaction, idempotency key and request hash,
   pending-order limit, retry on deadlock/serialization failure.
 - [ ] **W3-04** My orders list and detail with ownership checks (IDOR tests).
@@ -1129,6 +1154,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-03 | Cart (W3-01): one cart per customer kept until checkout, current prices only (`GLOSSARY.md`: Cart, Cart line); at most 20 lines, error code `cart_full` (§7.6, §9); out-of-stock SKUs may be added; lines whose SKU or product was deactivated stay, marked unavailable and outside the total; PUT and DELETE return the cart; `GetSkusForCheckoutAsync` arrives in W3-01 (§5.2) (#58) | Project owner |
 | 2026-12-12 | Reservations (W3-02): `stock_reservations` gains `CreatedAt`/`UpdatedAt`, its constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.2, §6.6); the reservation operations require the caller's transaction, reserve stops at the first short SKU, and release/commit/ship return how many reservations they changed (0 when called again or in the wrong status); Reservation sharpened (`GLOSSARY.md`) (#63) | Project owner |
 
+| 2026-12-13 | Checkout design (W3-03): the checkout request carries its lines and shipping details, so a retry with the same key still matches after the cart was emptied (§7.7, `GLOSSARY.md`: Checkout); the key is checked before the SKUs; a repeat returns the order's current values with `200`; one customer's checkouts are serialized by a transaction-level advisory lock and the key and pending-order checks are repeated under it (§8.1); pending orders past their deadline do not count toward the limit of 3 (§7.6); new error code `sku_unavailable` and `skuIds` on `out_of_stock` (§9); `orders` gains `CreatedAt`/`UpdatedAt` and constraints, `order_lines` gains constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.3, §6.6); order numbers use a fixed UTC+7 offset instead of the `Asia/Ho_Chi_Minh` time zone (§6.6); rate limiting of `POST /orders` stays in W4-06; candidate warehouses are only active warehouses holding a stock item for every SKU of the order (§7.4) | Project owner |
 ---
 
 ## 20. Open questions

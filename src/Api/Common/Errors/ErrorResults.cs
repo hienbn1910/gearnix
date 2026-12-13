@@ -25,7 +25,17 @@ public static class ErrorResults
         var status = StatusCodeFor(error.Kind);
         var problem = controller.ProblemDetailsFactory.CreateProblemDetails(
             controller.HttpContext, statusCode: status, detail: error.Detail);
+        if (error.Extensions is { } extensions)
+        {
+            foreach (var (name, value) in extensions)
+            {
+                problem.Extensions[name] = value;
+            }
+        }
+
+        // Set last so an extension can never replace the error code.
         problem.Extensions["code"] = error.Code;
+
         return new ObjectResult(problem) { StatusCode = status };
     }
 }

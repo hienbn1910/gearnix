@@ -138,6 +138,10 @@ public sealed class InventoryService(
             skuId => skuId, skuId => StockStatuses.FromAvailable(available.GetValueOrDefault(skuId)));
     }
 
+    public Task<IReadOnlyList<CandidateWarehouse>> GetCandidateWarehousesAsync(
+        IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
+        stock.GetWarehousesHoldingEverySkuAsync(skuIds, cancellationToken);
+
     public async Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
         StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken)
     {

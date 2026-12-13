@@ -6,6 +6,12 @@ public static class OrderingSetup
     {
         services.AddScoped<CartRepository>();
         services.AddScoped<CartService>();
+        services.AddScoped<OrderRepository>();
+        services.AddScoped<CheckoutService>();
+        services.AddOptions<OrderingOptions>()
+            .BindConfiguration(OrderingOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         return services;
     }
 }
