@@ -29,10 +29,28 @@ public sealed class CheckoutService(
     TimeProvider timeProvider,
     ILogger<CheckoutService> logger)
 {
+    /// <summary>
+    /// Unpaid orders a customer may hold at once (Workflow.md §7.6): without a limit, one user could lock up all stock
+    /// with orders they never pay.
+    /// </summary>
+    public const int MaxPendingOrders = 3;
+
     public async Task<Result<CheckoutResult>> PlaceOrderAsync(
         Guid customerId, Guid idempotencyKey, CreateOrderRequest request, CancellationToken cancellationToken)
     {
         var checkout = Normalize(idempotencyKey, request);
+
+        // The key comes first, before the SKUs: a repeat must get its order even if a SKU was deactivated since.
+        if (await orders.FindByIdempotencyKeyAsync(customerId, checkout.IdempotencyKey, cancellationToken) is { } existing)
+        {
+            return Repeat(existing, checkout);
+        }
+
+        if (await orders.CountPendingOrdersAsync(customerId, UtcClock.UtcNow(timeProvider), cancellationToken)
+            >= MaxPendingOrders)
+        {
+            return OrderingErrors.TooManyPendingOrders;
+        }
 
         // Everything that can be read or computed is done before any transaction opens, to keep it short: reserved stock
         // rows stay locked until commit (Rule.md §3).
@@ -145,6 +163,18 @@ public sealed class CheckoutService(
             .OrderBy(w => string.Equals(w.City.Trim(), shippingCity, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
             .ThenBy(w => w.Code, StringComparer.Ordinal)
             .ToList();
+
+    /// <summary>
+    /// The answer to a key that already has an order (Workflow.md §7.7): the same request gets that order, with its
+    /// current values and <c>200</c>; a different request reusing the key is refused.
+    /// </summary>
+    private Result<CheckoutResult> Repeat(ExistingOrder existing, NormalizedCheckout checkout) =>
+        existing.RequestHash == checkout.RequestHash
+            ? new CheckoutResult(
+                new OrderCreatedResponse(existing.Id, existing.OrderNumber, existing.Status, existing.Total,
+                    existing.ExpiresAt, UtcClock.UtcNow(timeProvider)),
+                IsNew: false)
+            : OrderingErrors.IdempotencyKeyReused;
 
     private static OrderCreatedResponse ToResponse(Order order, DateTimeOffset now) =>
         new(order.Id, order.OrderNumber, order.Status, order.Total, order.ExpiresAt, now);

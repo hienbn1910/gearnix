@@ -1,4 +1,5 @@
 using Gearnix.Api.Data;
+using Gearnix.Api.Modules.Ordering.Dtos;
 using Gearnix.Api.Modules.Ordering.Entities;
 
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,26 @@ public sealed class OrderRepository(AppDbContext dbContext)
 {
     public Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken) =>
         dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+    /// <summary>
+    /// The customer's order placed with this idempotency key, or <c>null</c>; one indexed lookup on the unique
+    /// (customer_id, idempotency_key) index.
+    /// </summary>
+    public Task<ExistingOrder?> FindByIdempotencyKeyAsync(
+        Guid customerId, string idempotencyKey, CancellationToken cancellationToken) =>
+        dbContext.Orders.AsNoTracking()
+            .Where(o => o.CustomerId == customerId && o.IdempotencyKey == idempotencyKey)
+            .Select(o => new ExistingOrder(o.Id, o.OrderNumber, o.Status, o.Total, o.ExpiresAt, o.RequestHash))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// How many of the customer's orders are <see cref="OrderStatus.PendingPayment"/> with a payment deadline after
+    /// <paramref name="now"/>. An order past its deadline that the expiry job has not reached yet is not counted.
+    /// </summary>
+    public Task<int> CountPendingOrdersAsync(Guid customerId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        dbContext.Orders.CountAsync(
+            o => o.CustomerId == customerId && o.Status == OrderStatus.PendingPayment && o.ExpiresAt > now,
+            cancellationToken);
 
     /// <summary>The next value of the order-number sequence; safe under concurrency, never reused (gaps allowed).</summary>
     public async Task<long> NextOrderNumberValueAsync(CancellationToken cancellationToken)
