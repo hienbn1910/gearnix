@@ -56,6 +56,22 @@ internal static class OrdersApi
         return await response.Content.ReadFromJsonAsync<OrderCreatedBody>(Token)
             ?? throw new InvalidOperationException("Empty order body.");
     }
+    public static string OrderUrl(Guid orderId) => $"{OrdersUrl}/{orderId}";
+
+    /// <summary>GET /api/orders/{id}, expecting the order (200).</summary>
+    public static async Task<OrderDetailBody> GetOrderAsync(HttpClient client, Guid orderId)
+    {
+        var response = await client.GetAsync(OrderUrl(orderId), Token);
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            throw new InvalidOperationException(
+                $"Expected 200, got {(int)response.StatusCode}: {await response.Content.ReadAsStringAsync(Token)}");
+        }
+
+        return await response.Content.ReadFromJsonAsync<OrderDetailBody>(Token)
+            ?? throw new InvalidOperationException("Empty order body.");
+    }
+
     /// <summary>
     /// The stored lines of an order, by SKU code. No endpoint shows them before W3-04 (order detail), so the snapshot is
     /// read from the database until then.
@@ -100,6 +116,39 @@ internal sealed record OrderLineRow(
     decimal UnitPrice,
     int Quantity,
     decimal LineTotal);
+
+internal sealed record OrderDetailBody(
+    Guid Id,
+    string OrderNumber,
+    string Status,
+    decimal Subtotal,
+    decimal Total,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset ServerNow,
+    string ShippingName,
+    string ShippingPhone,
+    string ShippingAddress,
+    string ShippingCity,
+    List<OrderDetailLineBody> Lines);
+
+internal sealed record OrderDetailLineBody(
+    Guid SkuId,
+    string SkuCode,
+    string ProductName,
+    string VariantName,
+    decimal UnitPrice,
+    int Quantity,
+    decimal LineTotal);
+
+internal sealed record OrderSummaryBody(
+    Guid Id,
+    string OrderNumber,
+    string Status,
+    decimal Total,
+    int ItemCount,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt);
 
 internal sealed record OrderCreatedBody(
     Guid Id, string OrderNumber, string Status, decimal Total, DateTimeOffset ExpiresAt, DateTimeOffset ServerNow);

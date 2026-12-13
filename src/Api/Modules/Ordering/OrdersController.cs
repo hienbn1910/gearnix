@@ -14,7 +14,8 @@ namespace Gearnix.Api.Modules.Ordering;
 [Authorize(Policy = Policies.Customer)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
-public sealed class OrdersController(CheckoutService checkoutService, ICurrentUser currentUser) : ControllerBase
+public sealed class OrdersController(
+    CheckoutService checkoutService, OrderService orderService, ICurrentUser currentUser) : ControllerBase
 {
     public const string IdempotencyKeyHeader = "Idempotency-Key";
 
@@ -50,5 +51,18 @@ public sealed class OrdersController(CheckoutService checkoutService, ICurrentUs
 
         var (order, isNew) = result.Value;
         return isNew ? Created($"/api/orders/{order.Id}", order) : Ok(order);
+    }
+
+    /// <summary>
+    /// One of the caller's orders with its lines. <c>404</c> when it does not exist or belongs to someone else: the two
+    /// are never told apart. A malformed id does not match the route and is a <c>404</c> as well.
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<OrderDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await orderService.GetAsync(currentUser.Id, id, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
     }
 }

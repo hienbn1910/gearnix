@@ -35,6 +35,27 @@ public sealed class OrderRepository(AppDbContext dbContext)
             .SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>
+    /// The order with this id if it belongs to <paramref name="customerId"/>, else <c>null</c>: ownership is part of the
+    /// query, so another customer's order is never loaded. One SQL statement, lines included; <c>ServerNow</c> is left
+    /// for the caller to set.
+    /// </summary>
+    public Task<OrderDetailResponse?> FindOwnDetailAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Orders.AsNoTracking()
+            .Where(o => o.Id == orderId && o.CustomerId == customerId)
+            .Select(o => new OrderDetailResponse(
+                o.Id, o.OrderNumber, o.Status, o.Subtotal, o.Total, o.CreatedAt, o.ExpiresAt, default,
+                o.ShippingName, o.ShippingPhone, o.ShippingAddress, o.ShippingCity,
+                dbContext.OrderLines
+                    .Where(l => l.OrderId == o.Id)
+                    .OrderBy(l => l.ProductNameSnapshot)
+                    .ThenBy(l => l.VariantNameSnapshot)
+                    .ThenBy(l => l.SkuCodeSnapshot) // two lines may share both names; codes differ
+                    .Select(l => new OrderLineResponse(l.SkuId, l.SkuCodeSnapshot, l.ProductNameSnapshot,
+                        l.VariantNameSnapshot, l.UnitPrice, l.Quantity, l.LineTotal))
+                    .ToList()))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>
     /// How many of the customer's orders are <see cref="OrderStatus.PendingPayment"/> with a payment deadline after
     /// <paramref name="now"/>. An order past its deadline that the expiry job has not reached yet is not counted.
     /// </summary>
