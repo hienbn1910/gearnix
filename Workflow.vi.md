@@ -441,7 +441,9 @@ PendingPayment ─┼──────────► Expired   (quá hạn tha
 
 ### 7.4 Chọn kho giao hàng (không tách đơn)
 
-1. Lập danh sách kho ứng viên: các kho đang hoạt động, kho có `City == ShippingCity` đứng trước, sau đó sắp theo `Code`.
+1. Lập danh sách kho ứng viên: các kho đang hoạt động có stock item cho **mọi** SKU của đơn, kho có
+   `City == ShippingCity` đứng trước, sau đó sắp theo `Code`. Stock item không bao giờ bị xóa, nên kho không có nó thì
+   không bao giờ đáp ứng được đơn; bỏ qua kho đó không đổi kết quả mà tiết kiệm một transaction.
 2. Với từng kho ứng viên, thử giữ hàng cho **tất cả** các dòng đơn trong một transaction.
 3. Kho đầu tiên thành công sẽ giao toàn bộ đơn.
 4. Nếu không kho nào đáp ứng được cả đơn, trả `409 Conflict` kèm danh sách SKU bị thiếu.
@@ -567,8 +569,8 @@ Người gọi phải là chủ của payment: khách không thể thanh toán �
 4. Nếu khách đang có 3 đơn `PendingPayment` chưa quá hạn → `409 too_many_pending_orders`.
 5. Lấy SKU từ Catalog. SKU không tồn tại hoặc không đặt được → `409 sku_unavailable` kèm id của chúng.
    Snapshot tên và giá hiện tại; tính tiền từng dòng và tổng đơn.
-6. Lập danh sách kho ứng viên từ các kho đang hoạt động của Inventory (§7.4). So thành phố không phân biệt hoa thường
-   và bỏ khoảng trắng hai đầu.
+6. Lập danh sách kho ứng viên từ Inventory: các kho đang hoạt động có stock item cho mọi SKU (§7.4).
+   So thành phố không phân biệt hoa thường và bỏ khoảng trắng hai đầu.
 
 **Mỗi kho ứng viên một transaction.**
 
@@ -584,7 +586,7 @@ Người gọi phải là chủ của payment: khách không thể thanh toán �
 
 12. Trả `201` kèm header `Location` và `{ id, orderNumber, status, total, expiresAt, serverNow }`.
 13. Lỗi: không kho nào đáp ứng được → `409 out_of_stock` kèm `skuIds`: SKU thiếu đầu tiên của mỗi kho đã thử, không
-    lặp lại (mọi SKU nếu không có kho nào đang hoạt động); đầu vào sai → `400`; chưa đăng nhập → `401`.
+    lặp lại (mọi SKU nếu không có kho ứng viên nào); đầu vào sai → `400`; chưa đăng nhập → `401`.
 
 ### 8.2 Webhook thanh toán — `POST /api/payments/webhook`
 
@@ -1153,7 +1155,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-03 | Giỏ hàng (W3-01): mỗi khách một giỏ, giữ tới khi đặt hàng, chỉ dùng giá hiện tại (`GLOSSARY.md`: Cart, Cart line); tối đa 20 dòng, mã lỗi `cart_full` (§7.6, §9); được thêm SKU hết hàng; dòng có SKU hoặc sản phẩm bị ngừng bán vẫn ở lại, đánh dấu không còn bán và không tính vào tổng; PUT và DELETE trả về giỏ; `GetSkusForCheckoutAsync` có từ W3-01 (§5.2) (#58) | Chủ dự án |
 | 2026-12-12 | Giữ hàng (W3-02): `stock_reservations` thêm `CreatedAt`/`UpdatedAt`, các ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.2, §6.6); các thao tác giữ hàng bắt buộc chạy trong transaction của bên gọi, reserve dừng ở SKU thiếu hàng đầu tiên, release/commit/ship trả về số reservation đã đổi (0 khi gọi lại hoặc sai trạng thái); làm rõ Reservation (`GLOSSARY.md`) (#63) | Chủ dự án |
 
-| 2026-12-13 | Thiết kế đặt hàng (W3-03): request đặt hàng mang theo các dòng và thông tin giao hàng, nên gửi lại cùng key vẫn khớp sau khi giỏ đã được dọn (§7.7, `GLOSSARY.md`: Checkout); key được kiểm tra trước SKU; gửi lại trả giá trị hiện tại của đơn với `200`; các lần đặt hàng của một khách chạy lần lượt nhờ advisory lock cấp transaction, và việc kiểm tra key cùng số đơn chờ được lặp lại khi giữ khóa (§8.1); đơn chờ đã quá hạn không tính vào giới hạn 3 đơn (§7.6); mã lỗi mới `sku_unavailable` và `skuIds` trong `out_of_stock` (§9); `orders` thêm `CreatedAt`/`UpdatedAt` và các ràng buộc, `order_lines` thêm ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.3, §6.6); mã đơn dùng offset cố định UTC+7 thay cho múi giờ `Asia/Ho_Chi_Minh` (§6.6); rate limit cho `POST /orders` vẫn thuộc W4-06 | Chủ dự án |
+| 2026-12-13 | Thiết kế đặt hàng (W3-03): request đặt hàng mang theo các dòng và thông tin giao hàng, nên gửi lại cùng key vẫn khớp sau khi giỏ đã được dọn (§7.7, `GLOSSARY.md`: Checkout); key được kiểm tra trước SKU; gửi lại trả giá trị hiện tại của đơn với `200`; các lần đặt hàng của một khách chạy lần lượt nhờ advisory lock cấp transaction, và việc kiểm tra key cùng số đơn chờ được lặp lại khi giữ khóa (§8.1); đơn chờ đã quá hạn không tính vào giới hạn 3 đơn (§7.6); mã lỗi mới `sku_unavailable` và `skuIds` trong `out_of_stock` (§9); `orders` thêm `CreatedAt`/`UpdatedAt` và các ràng buộc, `order_lines` thêm ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.3, §6.6); mã đơn dùng offset cố định UTC+7 thay cho múi giờ `Asia/Ho_Chi_Minh` (§6.6); rate limit cho `POST /orders` vẫn thuộc W4-06; kho ứng viên chỉ gồm các kho đang hoạt động có stock item cho mọi SKU của đơn (§7.4) | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở

@@ -442,7 +442,9 @@ PendingPayment ─┼──────────► Expired   (payment deadli
 
 ### 7.4 Warehouse selection (no order splitting)
 
-1. Build the candidate list: active warehouses, with `City == ShippingCity` first, then ordered by `Code`.
+1. Build the candidate list: active warehouses that hold a stock item for **every** SKU of the order, with
+   `City == ShippingCity` first, then ordered by `Code`. Stock items are never removed, so a warehouse without one
+   can never fulfil the order; skipping it changes no outcome and saves a transaction.
 2. For each candidate, try to reserve **all** order lines in one transaction.
 3. The first warehouse that succeeds fulfils the entire order.
 4. If no warehouse can fulfil the entire order, return `409 Conflict` listing the SKUs that are short.
@@ -568,8 +570,8 @@ The caller must own the payment: a customer cannot pay for someone else's order,
 4. If the customer already has 3 `PendingPayment` orders whose deadline has not passed → `409 too_many_pending_orders`.
 5. Load the SKUs from Catalog. Any SKU that does not exist or cannot be ordered → `409 sku_unavailable` with its ids.
    Snapshot names and current prices; compute line totals and the order total.
-6. Build the candidate warehouse list from Inventory's active warehouses (§7.4). Cities match ignoring case and
-   surrounding spaces.
+6. Build the candidate warehouse list from Inventory: active warehouses holding a stock item for every SKU (§7.4).
+   Cities match ignoring case and surrounding spaces.
 
 **One transaction per candidate warehouse.**
 
@@ -585,7 +587,7 @@ The caller must own the payment: a customer cannot pay for someone else's order,
 
 12. Return `201` with a `Location` header and `{ id, orderNumber, status, total, expiresAt, serverNow }`.
 13. Errors: no warehouse can fulfil the order → `409 out_of_stock` with `skuIds`: the first short SKU of each warehouse
-    tried, without repeats (every SKU when there is no active warehouse); invalid input → `400`; not signed in → `401`.
+    tried, without repeats (every SKU when there is no candidate warehouse); invalid input → `400`; not signed in → `401`.
 
 ### 8.2 Payment webhook — `POST /api/payments/webhook`
 
@@ -1152,7 +1154,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-03 | Cart (W3-01): one cart per customer kept until checkout, current prices only (`GLOSSARY.md`: Cart, Cart line); at most 20 lines, error code `cart_full` (§7.6, §9); out-of-stock SKUs may be added; lines whose SKU or product was deactivated stay, marked unavailable and outside the total; PUT and DELETE return the cart; `GetSkusForCheckoutAsync` arrives in W3-01 (§5.2) (#58) | Project owner |
 | 2026-12-12 | Reservations (W3-02): `stock_reservations` gains `CreatedAt`/`UpdatedAt`, its constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.2, §6.6); the reservation operations require the caller's transaction, reserve stops at the first short SKU, and release/commit/ship return how many reservations they changed (0 when called again or in the wrong status); Reservation sharpened (`GLOSSARY.md`) (#63) | Project owner |
 
-| 2026-12-13 | Checkout design (W3-03): the checkout request carries its lines and shipping details, so a retry with the same key still matches after the cart was emptied (§7.7, `GLOSSARY.md`: Checkout); the key is checked before the SKUs; a repeat returns the order's current values with `200`; one customer's checkouts are serialized by a transaction-level advisory lock and the key and pending-order checks are repeated under it (§8.1); pending orders past their deadline do not count toward the limit of 3 (§7.6); new error code `sku_unavailable` and `skuIds` on `out_of_stock` (§9); `orders` gains `CreatedAt`/`UpdatedAt` and constraints, `order_lines` gains constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.3, §6.6); order numbers use a fixed UTC+7 offset instead of the `Asia/Ho_Chi_Minh` time zone (§6.6); rate limiting of `POST /orders` stays in W4-06 | Project owner |
+| 2026-12-13 | Checkout design (W3-03): the checkout request carries its lines and shipping details, so a retry with the same key still matches after the cart was emptied (§7.7, `GLOSSARY.md`: Checkout); the key is checked before the SKUs; a repeat returns the order's current values with `200`; one customer's checkouts are serialized by a transaction-level advisory lock and the key and pending-order checks are repeated under it (§8.1); pending orders past their deadline do not count toward the limit of 3 (§7.6); new error code `sku_unavailable` and `skuIds` on `out_of_stock` (§9); `orders` gains `CreatedAt`/`UpdatedAt` and constraints, `order_lines` gains constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.3, §6.6); order numbers use a fixed UTC+7 offset instead of the `Asia/Ho_Chi_Minh` time zone (§6.6); rate limiting of `POST /orders` stays in W4-06; candidate warehouses are only active warehouses holding a stock item for every SKU of the order (§7.4) | Project owner |
 ---
 
 ## 20. Open questions
