@@ -43,7 +43,7 @@ public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         var customerId = Guid.CreateVersion7();
         using var customer = factory.CreateApiClientAs(customerId, "Customer");
-        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 2 * repeats); // enough for every repeat to be an order
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 2 * repeats); // so stock never stops a repeat
         var key = Guid.NewGuid().ToString();
         var body = CheckoutBody("Hà Nội", (sku, 2));
 
