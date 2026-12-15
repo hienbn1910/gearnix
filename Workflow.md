@@ -969,7 +969,8 @@ Every task follows the full process in `Rule.md` §1.
   Issues are not created in advance, so the plan and the issues cannot drift apart.
 - When the issue exists, add its number after the task ID, e.g. `**W3-03** (#14) Checkout ...`.
 - Each issue belongs to its week's GitHub milestone (`Week 1` … `Week 5`, `Bonus`).
-- A task is done when its pull request (`Closes #14`) is merged. Then tick it here and in `Workflow.vi.md`.
+- A task is done when its pull request (`Closes #14`) is merged. The last commit of that pull request ticks it here and in
+  `Workflow.vi.md`, so the tick reaches `main` together with the work.
 
 **Current phase:** Week 3 — in progress (next: W3-06)
 
@@ -1019,7 +1020,7 @@ Every task follows the full process in `Rule.md` §1.
   pending-order limit, retry on deadlock/serialization failure.
 - [x] **W3-04** (#71) My orders list and detail with ownership checks (IDOR tests).
 - [x] **W3-05** (#74) Customer cancellation.
-- [ ] ⭐ **W3-06** Concurrency tests C1 and C2.
+- [ ] ⭐ **W3-06** (#77) Concurrency tests C1 and C2.
 - [ ] **W3-07** Storefront: cart, checkout, my orders and order detail pages.
 
 ### Week 4 — Payment, expiry, search, performance
@@ -1158,6 +1159,7 @@ ADRs to write (no later than when the related task is done):
 
 | 2026-12-13 | Checkout design (W3-03): the checkout request carries its lines and shipping details, so a retry with the same key still matches after the cart was emptied (§7.7, `GLOSSARY.md`: Checkout); the key is checked before the SKUs; a repeat returns the order's current values with `200`; one customer's checkouts are serialized by a transaction-level advisory lock and the key and pending-order checks are repeated under it (§8.1); pending orders past their deadline do not count toward the limit of 3 (§7.6); new error code `sku_unavailable` and `skuIds` on `out_of_stock` (§9); `orders` gains `CreatedAt`/`UpdatedAt` and constraints, `order_lines` gains constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.3, §6.6); order numbers use a fixed UTC+7 offset instead of the `Asia/Ho_Chi_Minh` time zone (§6.6); rate limiting of `POST /orders` stays in W4-06; candidate warehouses are only active warehouses holding a stock item for every SKU of the order (§7.4) | Project owner |
 | 2026-12-15 | Customer cancellation (W3-05): returns the order detail; repeating a cancellation is `409 invalid_status`, not a success; an overdue order can be cancelled until the expiry job reaches it (§8.6, §9); cancellation added to the deadlock-retry list (§11.3) | Project owner |
+| 2026-12-15 | A task is ticked by the last commit of its own pull request instead of by a separate one after the merge (§14, `CLAUDE.md` §6 and §14) | Project owner |
 ---
 
 ## 20. Open questions

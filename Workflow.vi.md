@@ -969,7 +969,8 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
   Issue không được tạo trước, nên kế hoạch và issue không thể lệch nhau.
 - Khi đã có issue, thêm số issue sau mã task, ví dụ `**W3-03** (#14) Đặt hàng ...`.
 - Mỗi issue thuộc milestone GitHub của tuần tương ứng (`Week 1` … `Week 5`, `Bonus`).
-- Task xong khi pull request (`Closes #14`) được merge. Lúc đó đánh dấu ở đây và trong `Workflow.md`.
+- Task xong khi pull request (`Closes #14`) được merge. Commit cuối của chính pull request đó đánh dấu ở đây và trong
+  `Workflow.md`, nên dấu tick vào `main` cùng lúc với code.
 
 **Giai đoạn hiện tại:** Tuần 3 — đang làm (tiếp theo: W3-06)
 
@@ -1018,7 +1019,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
   giới hạn đơn chờ thanh toán, thử lại khi gặp deadlock/lỗi serialization.
 - [x] **W3-04** (#71) Danh sách và chi tiết đơn của tôi, có kiểm tra quyền sở hữu (test IDOR).
 - [x] **W3-05** (#74) Khách hủy đơn.
-- [ ] ⭐ **W3-06** Test đồng thời C1 và C2.
+- [ ] ⭐ **W3-06** (#77) Test đồng thời C1 và C2.
 - [ ] **W3-07** Storefront: trang giỏ hàng, thanh toán, đơn của tôi và chi tiết đơn.
 
 ### Tuần 4 — Thanh toán, hết hạn, tìm kiếm, hiệu năng
@@ -1159,6 +1160,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 
 | 2026-12-13 | Thiết kế đặt hàng (W3-03): request đặt hàng mang theo các dòng và thông tin giao hàng, nên gửi lại cùng key vẫn khớp sau khi giỏ đã được dọn (§7.7, `GLOSSARY.md`: Checkout); key được kiểm tra trước SKU; gửi lại trả giá trị hiện tại của đơn với `200`; các lần đặt hàng của một khách chạy lần lượt nhờ advisory lock cấp transaction, và việc kiểm tra key cùng số đơn chờ được lặp lại khi giữ khóa (§8.1); đơn chờ đã quá hạn không tính vào giới hạn 3 đơn (§7.6); mã lỗi mới `sku_unavailable` và `skuIds` trong `out_of_stock` (§9); `orders` thêm `CreatedAt`/`UpdatedAt` và các ràng buộc, `order_lines` thêm ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.3, §6.6); mã đơn dùng offset cố định UTC+7 thay cho múi giờ `Asia/Ho_Chi_Minh` (§6.6); rate limit cho `POST /orders` vẫn thuộc W4-06; kho ứng viên chỉ gồm các kho đang hoạt động có stock item cho mọi SKU của đơn (§7.4) | Chủ dự án |
 | 2026-12-15 | Khách hủy đơn (W3-05): trả chi tiết đơn; hủy lại đơn đã hủy là `409 invalid_status`, không phải thành công; đơn quá hạn vẫn hủy được tới khi job hết hạn xử lý (§8.6, §9); thêm hủy đơn vào danh sách thử lại khi deadlock (§11.3) | Chủ dự án |
+| 2026-12-15 | Task được đánh dấu bằng commit cuối của chính pull request của nó, thay vì một pull request riêng sau khi merge (§14, `CLAUDE.md` §6 và §14) | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở

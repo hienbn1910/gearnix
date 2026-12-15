@@ -150,7 +150,8 @@ Rules:
 - Follow the roadmap order in `Workflow.md` §14. One task at a time; do not start the next until the human says so.
 - Branch per task: `feature/<task-id>-<short-name>`, e.g. `feature/W3-03-checkout`.
 - After `/to-spec` creates an issue, add its link next to the task in `Workflow.md` §14 and `Workflow.vi.md`.
-- After the PR is merged and the issue closed, tick the task in both files and update "Current phase".
+- Tick the task in both files and update "Current phase" in the last commit of the task's own PR, so the tick reaches
+  `main` together with the work and the closed issue. No separate branch or PR for ticking.
 - **Scope guard:** anything in `Workflow.md` §2.3 (non-goals) or not mentioned in `Workflow.md` is out of scope.
   Do not build it. If it seems needed, explain why and ask.
 - Approved plan changes: update `Workflow.md`, mirror in `Workflow.vi.md`, add a row to `Workflow.md` §19.
@@ -320,7 +321,7 @@ Stop and ask the human before continuing when:
 - [ ] Self-review report (`Rule.md` §12) and PR body (`pr` skill, `Closes #<issue>`) posted
 - [ ] "Giải thích" section in Vietnamese for ⭐ tasks
 - [ ] Study note written and committed: `notes/Week-<n>/<task-id>.md` (§7)
-- [ ] After merge: task ticked in `Workflow.md` and `Workflow.vi.md`
+- [ ] Task ticked in `Workflow.md` and `Workflow.vi.md`, as the last commit of the same PR (§6)
 
 <!-- /setup-matt-pocock-skills adds an "## Agent skills" section below this line. Keep it. -->
 
