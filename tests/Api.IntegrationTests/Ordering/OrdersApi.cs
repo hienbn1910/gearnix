@@ -108,6 +108,18 @@ internal static class OrdersApi
         Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
     }
 
+    /// <summary>When the order was cancelled: stored, but not part of any response.</summary>
+    public static async Task<DateTimeOffset> ReadCancelledAtAsync(string connectionString, Guid orderId)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Token);
+        await using var command = new NpgsqlCommand("SELECT cancelled_at FROM orders WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", orderId);
+        await using var reader = await command.ExecuteReaderAsync(Token);
+        Assert.True(await reader.ReadAsync(Token));
+        return await reader.GetFieldValueAsync<DateTimeOffset>(0, Token);
+    }
+
     /// <summary>How many orders the customer has: only the database can show that nothing was stored.</summary>
     public static async Task<long> CountOrdersAsync(string connectionString, Guid customerId)
     {

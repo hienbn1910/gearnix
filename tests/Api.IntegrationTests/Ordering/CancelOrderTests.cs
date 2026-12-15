@@ -37,10 +37,13 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         Assert.Equal(before.Lines, cancelled.Lines);
         Assert.Equivalent(before with { Status = "Cancelled", ServerNow = cancelled.ServerNow }, cancelled, strict: true);
         Assert.Equal("Cancelled", (await GetOrderAsync(customer, placed.Id)).Status);
+        Assert.Equal([(placed.Id, "Cancelled")], (await ListOrdersAsync(customer)).Items.Select(o => (o.Id, o.Status)));
+        Assert.InRange(await ReadCancelledAtAsync(postgres.ConnectionString, placed.Id), before.ServerNow, cancelled.ServerNow);
 
         Assert.Equal([(10, 1), (10, 0)], await StockAsync(admin, warehouse, skus));
         // OnHand never moved, so the ledger still holds only the receipt (ADR 0002).
         Assert.Equal(["Receipt"], (await InventoryApi.GetWholeLedgerAsync(admin, skus[0], warehouse)).Select(m => m.Type));
+        Assert.Equal(["Receipt"], (await InventoryApi.GetWholeLedgerAsync(admin, skus[1], warehouse)).Select(m => m.Type));
         Assert.Equal([(skus[0], 4)], (await GetCartAsync(customer)).Items.Select(line => (line.SkuId, line.Quantity)));
     }
 
@@ -51,7 +54,7 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var owner = NewCustomer(factory);
         using var other = NewCustomer(factory);
-        var (warehouse, sku) = await StockedSkuAsync(admin, units: 5);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
         var placed = await CheckoutAsync(owner, CheckoutBody("Hà Nội", (sku, 2)));
 
         var notYours = await ProblemResponse.ReadAsync(await PostCancelAsync(other, placed.Id));
@@ -81,7 +84,7 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
-        var (warehouse, sku) = await StockedSkuAsync(admin, units: 10);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
         await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 3))); // its units must stay reserved
         var placed = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
         await CancelAsync(customer, placed.Id);
@@ -102,7 +105,7 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
-        var (warehouse, sku) = await StockedSkuAsync(admin, units: 5);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
         var placed = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
         await SetStatusAsync(postgres.ConnectionString, placed.Id, status);
 
@@ -120,7 +123,7 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var holder = NewCustomer(factory);
         using var waiting = NewCustomer(factory);
-        var (warehouse, sku) = await StockedSkuAsync(admin, units: 1);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 1);
         var held = await CheckoutAsync(holder, CheckoutBody("Hà Nội", (sku, 1)));
         var refused = await ProblemResponse.ReadAsync(
             await PostCheckoutAsync(waiting, CheckoutBody("Hà Nội", (sku, 1))));
@@ -138,7 +141,7 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
-        var (_, sku) = await StockedSkuAsync(admin, units: 10);
+        var (_, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
         var body = CheckoutBody("Hà Nội", (sku, 1));
         var first = await CheckoutAsync(customer, body);
         await CheckoutAsync(customer, body);
@@ -157,7 +160,7 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
-        var (warehouse, sku) = await StockedSkuAsync(admin, units: 5);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
         var placed = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
         await MoveDeadlineIntoThePastAsync(postgres.ConnectionString, placed.Id);
 
@@ -201,14 +204,6 @@ public sealed class CancelOrderTests(PostgresFixture postgres)
         var problem = await ProblemResponse.ReadAsync(await PostCancelAsync(client, Guid.CreateVersion7()));
 
         Assert.Equal((HttpStatusCode.Forbidden, "csrf_header_missing"), (problem.Status, problem.Code));
-    }
-
-    /// <summary>A new SKU with <paramref name="units"/> on hand in a new warehouse.</summary>
-    private static async Task<(Guid WarehouseId, Guid Sku)> StockedSkuAsync(HttpClient admin, int units)
-    {
-        var (warehouseId, skus) = await AdminStockReceiptsTests.NewStockAsync(admin, 1);
-        await InventoryApi.ReceiveAsync(admin, warehouseId, (skus[0], units));
-        return (warehouseId, skus[0]);
     }
 
     /// <summary>OnHand and Reserved of each SKU in the warehouse, in the order of <paramref name="skus"/>.</summary>

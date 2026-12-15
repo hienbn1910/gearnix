@@ -6,7 +6,7 @@ namespace Gearnix.Api.Data;
 /// Re-runs a whole transaction after a deadlock (40P01) or a serialization failure (40001) (Workflow.md §11.3): such a
 /// failure says nothing about the request, so a fresh attempt normally succeeds. EF Core's global
 /// <c>EnableRetryOnFailure</c> stays off because it conflicts with manually opened transactions; the places that need a
-/// retry (checkout, shipment, expiry) call this instead.
+/// retry (checkout, cancellation, shipment, expiry) call this instead.
 /// </summary>
 public static class TransactionRetry
 {
