@@ -5,8 +5,6 @@ using Gearnix.Api.IntegrationTests.Catalog;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Inventory;
 
-using Npgsql;
-
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
 using static Gearnix.Api.IntegrationTests.Ordering.CartApi;
 using static Gearnix.Api.IntegrationTests.Ordering.OrdersApi;
@@ -63,7 +61,7 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
         var notThere = await ProblemResponse.ReadAsync(await other.GetAsync(OrderUrl(Guid.CreateVersion7()), Token));
 
         Assert.Equal((HttpStatusCode.NotFound, "not_found"), (notYours.Status, notYours.Code));
-        Assert.Equal(WithoutTraceId(notThere), WithoutTraceId(notYours));
+        Assert.Equal(notThere.BodyWithoutTraceId, notYours.BodyWithoutTraceId);
         Assert.Equal(orderId, (await GetOrderAsync(owner, orderId)).Id); // still there for its owner
     }
 
@@ -208,7 +206,7 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
         var orderId = await PlaceOrderAsync(admin, customer);
-        await MoveDeadlineIntoThePastAsync(orderId);
+        await MoveDeadlineIntoThePastAsync(postgres.ConnectionString, orderId);
 
         var detail = await GetOrderAsync(customer, orderId);
         var list = await ListOrdersAsync(customer);
@@ -271,22 +269,4 @@ public sealed class MyOrdersTests(PostgresFixture postgres)
         }, Token);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
-
-    /// <summary>
-    /// Sets the payment deadline before the order's creation, as if the customer waited too long. No endpoint can do
-    /// that, and the expiry job (W4-03) does not exist yet.
-    /// </summary>
-    private async Task MoveDeadlineIntoThePastAsync(Guid orderId)
-    {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
-        await connection.OpenAsync(Token);
-        await using var command = new NpgsqlCommand(
-            "UPDATE orders SET expires_at = created_at - interval '1 second' WHERE id = @id", connection);
-        command.Parameters.AddWithValue("id", orderId);
-        Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
-    }
-
-    /// <summary>The problem body without traceId, which differs on every request.</summary>
-    private static string WithoutTraceId(ProblemResponse problem) => string.Join(",",
-        problem.Body.EnumerateObject().Where(p => p.Name != "traceId").Select(p => $"{p.Name}={p.Value.GetRawText()}"));
 }

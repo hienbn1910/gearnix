@@ -74,4 +74,18 @@ public sealed class OrdersController(
         var result = await orderService.GetAsync(currentUser.Id, id, cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
     }
+
+    /// <summary>
+    /// Cancels one of the caller's unpaid orders and returns it. <c>404</c> when it does not exist or belongs to someone
+    /// else; <c>409 invalid_status</c> when it is no longer <c>PendingPayment</c>, also when it is already cancelled.
+    /// </summary>
+    [HttpPost("{id:guid}/cancel")]
+    [ProducesResponseType<OrderDetailResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Cancel(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await orderService.CancelAsync(currentUser.Id, id, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
+    }
 }
