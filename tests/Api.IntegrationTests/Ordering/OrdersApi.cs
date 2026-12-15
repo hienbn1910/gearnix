@@ -69,10 +69,56 @@ internal static class OrdersApi
     public static async Task<OrderDetailBody> GetOrderAsync(HttpClient client, Guid orderId) =>
         await ReadAsync<OrderDetailBody>(await client.GetAsync(OrderUrl(orderId), Token), HttpStatusCode.OK);
 
+    /// <summary>POST /api/orders/{id}/cancel.</summary>
+    public static Task<HttpResponseMessage> PostCancelAsync(HttpClient client, Guid orderId) =>
+        client.PostAsync($"{OrderUrl(orderId)}/cancel", content: null, Token);
+
+    /// <summary>Cancels and expects the updated order (200).</summary>
+    public static async Task<OrderDetailBody> CancelAsync(HttpClient client, Guid orderId) =>
+        await ReadAsync<OrderDetailBody>(await PostCancelAsync(client, orderId), HttpStatusCode.OK);
+
     /// <summary>GET /api/orders with an optional query string, expecting a page (200).</summary>
     public static async Task<PageBody<OrderSummaryBody>> ListOrdersAsync(HttpClient client, string query = "") =>
         await ReadAsync<PageBody<OrderSummaryBody>>(
             await client.GetAsync(query.Length == 0 ? OrdersUrl : $"{OrdersUrl}?{query}", Token), HttpStatusCode.OK);
+
+    /// <summary>
+    /// Sets the payment deadline before the order's creation, as if the customer waited too long. No endpoint can do
+    /// that, and the expiry job (W4-03) does not exist yet: the order stays PendingPayment.
+    /// </summary>
+    public static Task MoveDeadlineIntoThePastAsync(string connectionString, Guid orderId) =>
+        UpdateOrderAsync(connectionString, orderId, "expires_at = created_at - interval '1 second'");
+
+    /// <summary>
+    /// Sets the status directly, for statuses no endpoint can reach yet (payment W4-02, expiry W4-03, shipment W4-04).
+    /// The order's reservations are not touched.
+    /// </summary>
+    public static Task SetStatusAsync(string connectionString, Guid orderId, string status) =>
+        UpdateOrderAsync(connectionString, orderId, "status = @status", new NpgsqlParameter("status", status));
+
+    /// <param name="assignment">SQL written by the tests themselves, never outside input.</param>
+    private static async Task UpdateOrderAsync(
+        string connectionString, Guid orderId, string assignment, params NpgsqlParameter[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Token);
+        await using var command = new NpgsqlCommand($"UPDATE orders SET {assignment} WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", orderId);
+        command.Parameters.AddRange(parameters);
+        Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
+    }
+
+    /// <summary>When the order was cancelled: stored, but not part of any response.</summary>
+    public static async Task<DateTimeOffset> ReadCancelledAtAsync(string connectionString, Guid orderId)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Token);
+        await using var command = new NpgsqlCommand("SELECT cancelled_at FROM orders WHERE id = @id", connection);
+        command.Parameters.AddWithValue("id", orderId);
+        await using var reader = await command.ExecuteReaderAsync(Token);
+        Assert.True(await reader.ReadAsync(Token));
+        return await reader.GetFieldValueAsync<DateTimeOffset>(0, Token);
+    }
 
     /// <summary>How many orders the customer has: only the database can show that nothing was stored.</summary>
     public static async Task<long> CountOrdersAsync(string connectionString, Guid customerId)

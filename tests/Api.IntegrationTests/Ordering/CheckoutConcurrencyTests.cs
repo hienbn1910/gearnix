@@ -20,7 +20,7 @@ public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
-        var (warehouse, sku) = await StockAsync(admin, units: 1);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 1);
         var customers = Enumerable.Range(0, Parallel).Select(_ => CartApi.NewCustomer(factory)).ToList();
 
         var responses = await Task.WhenAll(
@@ -29,7 +29,7 @@ public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
 
         Assert.Equal(1, codes.Count(c => c.StatusCode == HttpStatusCode.Created));
         Assert.Equal(Parallel - 1, codes.Count(c => c == (HttpStatusCode.Conflict, "out_of_stock")));
-        Assert.Equal((1, 1), await StockOfAsync(admin, warehouse, sku));
+        Assert.Equal((1, 1), await InventoryApi.StockOfAsync(admin, warehouse, sku));
         customers.ForEach(c => c.Dispose());
     }
 
@@ -40,7 +40,7 @@ public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         var customerId = Guid.CreateVersion7();
         using var customer = factory.CreateApiClientAs(customerId, "Customer");
-        var (warehouse, sku) = await StockAsync(admin, units: 10);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
         var key = Guid.NewGuid().ToString();
         var body = CheckoutBody("Hà Nội", (sku, 2));
 
@@ -51,7 +51,7 @@ public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
         var orders = await Task.WhenAll(responses.Select(r => ReadOrderAsync(r, r.StatusCode)));
         Assert.Single(orders.Select(o => o.Id).Distinct());
         Assert.Equal(1, await CountOrdersAsync(postgres.ConnectionString, customerId));
-        Assert.Equal((10, 2), await StockOfAsync(admin, warehouse, sku));
+        Assert.Equal((10, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         var customerId = Guid.CreateVersion7();
         using var customer = factory.CreateApiClientAs(customerId, "Customer");
-        var (warehouse, sku) = await StockAsync(admin, units: 50);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 50);
         await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
         await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
 
@@ -74,20 +74,6 @@ public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
         Assert.Equal(1, codes.Count(c => c.StatusCode == HttpStatusCode.Created));
         Assert.Equal(attempts - 1, codes.Count(c => c == (HttpStatusCode.Conflict, "too_many_pending_orders")));
         Assert.Equal(3, await CountOrdersAsync(postgres.ConnectionString, customerId));
-        Assert.Equal((50, 3), await StockOfAsync(admin, warehouse, sku));
-    }
-
-    private static async Task<(Guid WarehouseId, Guid Sku)> StockAsync(HttpClient admin, int units)
-    {
-        var (warehouseId, skus) = await AdminStockReceiptsTests.NewStockAsync(admin, 1);
-        await InventoryApi.ReceiveAsync(admin, warehouseId, (skus[0], units));
-        return (warehouseId, skus[0]);
-    }
-
-    private static async Task<(int OnHand, int Reserved)> StockOfAsync(HttpClient admin, Guid warehouseId, Guid sku)
-    {
-        var item = (await InventoryApi.GetOverviewAsync(admin, $"warehouseId={warehouseId}")).Items
-            .Single(i => i.SkuId == sku);
-        return (item.OnHand, item.Reserved);
+        Assert.Equal((50, 3), await InventoryApi.StockOfAsync(admin, warehouse, sku));
     }
 }

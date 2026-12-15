@@ -76,6 +76,26 @@ public sealed class OrderRepository(AppDbContext dbContext)
             .SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>
+    /// Cancels the order if it belongs to the customer and is still <see cref="OrderStatus.PendingPayment"/>; returns
+    /// whether it did. One conditional UPDATE (Workflow.md §7.3): of several competing status changes exactly one
+    /// matches the row, and the others wait for it and then change nothing.
+    /// </summary>
+    public async Task<bool> TryCancelOwnAsync(
+        Guid customerId, Guid orderId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Orders
+            .Where(o => o.Id == orderId && o.CustomerId == customerId && o.Status == OrderStatus.PendingPayment)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(o => o.Status, OrderStatus.Cancelled)
+                    .SetProperty(o => o.CancelledAt, now)
+                    .SetProperty(o => o.UpdatedAt, now),
+                cancellationToken) == 1;
+
+    /// <summary>Whether the order exists and belongs to the customer, whatever its status.</summary>
+    public Task<bool> OwnsAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Orders.AnyAsync(o => o.Id == orderId && o.CustomerId == customerId, cancellationToken);
+
+    /// <summary>
     /// How many of the customer's orders are <see cref="OrderStatus.PendingPayment"/> with a payment deadline after
     /// <paramref name="now"/>. An order past its deadline that the expiry job has not reached yet is not counted.
     /// </summary>

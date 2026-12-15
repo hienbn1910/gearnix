@@ -112,6 +112,21 @@ internal static class InventoryApi
     public static async Task<WarehouseBody> GetWarehouseAsync(HttpClient client, Guid id) =>
         await client.GetFromJsonAsync<WarehouseBody>($"/api/admin/warehouses/{id}", Token)
         ?? throw new InvalidOperationException("Empty warehouse body.");
+
+    /// <summary>A new SKU with <paramref name="units"/> on hand in a new warehouse.</summary>
+    public static async Task<(Guid WarehouseId, Guid Sku)> NewStockedSkuAsync(HttpClient admin, int units)
+    {
+        var (warehouseId, skus) = await AdminStockReceiptsTests.NewStockAsync(admin, 1);
+        await ReceiveAsync(admin, warehouseId, (skus[0], units));
+        return (warehouseId, skus[0]);
+    }
+
+    /// <summary>OnHand and Reserved of the SKU in the warehouse, as the stock overview shows them.</summary>
+    public static async Task<(int OnHand, int Reserved)> StockOfAsync(HttpClient admin, Guid warehouseId, Guid sku)
+    {
+        var item = (await GetOverviewAsync(admin, $"warehouseId={warehouseId}")).Items.Single(i => i.SkuId == sku);
+        return (item.OnHand, item.Reserved);
+    }
 }
 
 internal sealed record WarehouseBody(

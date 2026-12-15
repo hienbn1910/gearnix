@@ -3,9 +3,6 @@ using System.Net;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Inventory;
 
-using Npgsql;
-
-using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
 using static Gearnix.Api.IntegrationTests.Ordering.OrdersApi;
 
 namespace Gearnix.Api.IntegrationTests.Ordering;
@@ -68,20 +65,10 @@ public sealed class CheckoutPendingLimitTests(PostgresFixture postgres)
 
         // The expiry job (W4-03) does not exist yet, so the deadline is moved into the past directly: the order is still
         // PendingPayment, as it would be in the minute before the job reaches it.
-        await MovePaymentDeadlineToThePastAsync(overdue.Id);
+        await MoveDeadlineIntoThePastAsync(postgres.ConnectionString, overdue.Id);
         var response = await PostCheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-    }
-
-    private async Task MovePaymentDeadlineToThePastAsync(Guid orderId)
-    {
-        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
-        await connection.OpenAsync(Token);
-        await using var command = new NpgsqlCommand(
-            "UPDATE orders SET expires_at = created_at - interval '1 second' WHERE id = @id", connection);
-        command.Parameters.AddWithValue("id", orderId);
-        Assert.Equal(1, await command.ExecuteNonQueryAsync(Token));
     }
 
     private static async Task<(Guid WarehouseId, Guid Sku)> StockAsync(HttpClient admin)

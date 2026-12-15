@@ -611,8 +611,10 @@ insert a `Shipment` movement, set the reservation to `Shipped` } → `200`.
 
 ### 8.6 Customer cancellation — `POST /api/orders/{id}/cancel`
 
-Owner only. Transaction { conditional update `PendingPayment → Cancelled` → release reservations } → `200`.
-Any other status → `409`.
+Owner only. Transaction { conditional update `PendingPayment → Cancelled` → release reservations } → `200` with the
+order detail. When the update changes no row, nothing is released: not the caller's order → `404`; any other status,
+including already `Cancelled` → `409 invalid_status`. An order past its deadline that the expiry job has not reached yet
+can still be cancelled. The cart is not changed.
 
 ---
 
@@ -637,7 +639,7 @@ category tree is small, created by hand and needed whole for the storefront menu
 | POST | `/orders` | Customer | `Idempotency-Key` header; body `{ items: [{ skuId, quantity }], shippingName, shippingPhone, shippingAddress, shippingCity }`; `201` new order, `200` same key repeated (§7.7, §8.1); rate limited (W4-06) |
 | GET | `/orders` | Customer | Own orders only |
 | GET | `/orders/{id}` | Customer | Own order only; otherwise `404` |
-| POST | `/orders/{id}/cancel` | Customer | Own order, `PendingPayment` only |
+| POST | `/orders/{id}/cancel` | Customer | Own order, `PendingPayment` only; returns the order detail |
 | POST | `/orders/{id}/payments` | Customer | Creates a mock payment; returns the payment page URL |
 | POST | `/payments/webhook` | Anonymous + signature | |
 | POST | `/mock-gateway/payments/{paymentId}/simulate` | Development/Demo only | `{ outcome, duplicate, delaySeconds }` |
@@ -774,7 +776,7 @@ These are **targets to verify, not measured results**. After the first k6 run, a
 | Expiry job crashes or server restarts | All state is in the database; the next run continues |
 | Shutdown during a job run | `CancellationToken` is honored; one transaction per order |
 | Database unavailable | `/api/health/ready` reports unhealthy; the API returns `503` ProblemDetails; the app still starts (no database work at startup, except that Data Protection tries to load its keys and only logs an error, ADR 0004) |
-| Deadlock or serialization failure (`40P01`, `40001`) | Retry the whole transaction up to 3 times with a short random delay (checkout, shipment, expiry) |
+| Deadlock or serialization failure (`40P01`, `40001`) | Retry the whole transaction up to 3 times with a short random delay (checkout, cancellation, shipment, expiry) |
 | Disk full | Prevented by log rotation and backup retention (§11.6) |
 | Bad deployment | Redeploy the previous image tag (§11.6) |
 
@@ -1016,7 +1018,7 @@ Every task follows the full process in `Rule.md` §1.
   order + lines + reservations + cart cleanup in one transaction, idempotency key and request hash,
   pending-order limit, retry on deadlock/serialization failure.
 - [x] **W3-04** (#71) My orders list and detail with ownership checks (IDOR tests).
-- [ ] **W3-05** Customer cancellation.
+- [ ] **W3-05** (#74) Customer cancellation.
 - [ ] ⭐ **W3-06** Concurrency tests C1 and C2.
 - [ ] **W3-07** Storefront: cart, checkout, my orders and order detail pages.
 
@@ -1155,6 +1157,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-12 | Reservations (W3-02): `stock_reservations` gains `CreatedAt`/`UpdatedAt`, its constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.2, §6.6); the reservation operations require the caller's transaction, reserve stops at the first short SKU, and release/commit/ship return how many reservations they changed (0 when called again or in the wrong status); Reservation sharpened (`GLOSSARY.md`) (#63) | Project owner |
 
 | 2026-12-13 | Checkout design (W3-03): the checkout request carries its lines and shipping details, so a retry with the same key still matches after the cart was emptied (§7.7, `GLOSSARY.md`: Checkout); the key is checked before the SKUs; a repeat returns the order's current values with `200`; one customer's checkouts are serialized by a transaction-level advisory lock and the key and pending-order checks are repeated under it (§8.1); pending orders past their deadline do not count toward the limit of 3 (§7.6); new error code `sku_unavailable` and `skuIds` on `out_of_stock` (§9); `orders` gains `CreatedAt`/`UpdatedAt` and constraints, `order_lines` gains constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.3, §6.6); order numbers use a fixed UTC+7 offset instead of the `Asia/Ho_Chi_Minh` time zone (§6.6); rate limiting of `POST /orders` stays in W4-06; candidate warehouses are only active warehouses holding a stock item for every SKU of the order (§7.4) | Project owner |
+| 2026-12-15 | Customer cancellation (W3-05): returns the order detail; repeating a cancellation is `409 invalid_status`, not a success; an overdue order can be cancelled until the expiry job reaches it (§8.6, §9); cancellation added to the deadlock-retry list (§11.3) | Project owner |
 ---
 
 ## 20. Open questions

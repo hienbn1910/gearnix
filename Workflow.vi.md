@@ -610,8 +610,10 @@ thêm biến động `Shipment`, chuyển reservation sang `Shipped` } → `200`
 
 ### 8.6 Khách hủy đơn — `POST /api/orders/{id}/cancel`
 
-Chỉ chủ đơn. Transaction { cập nhật có điều kiện `PendingPayment → Cancelled` → trả hàng đã giữ } → `200`.
-Trạng thái khác → `409`.
+Chỉ chủ đơn. Transaction { cập nhật có điều kiện `PendingPayment → Cancelled` → trả hàng đã giữ } → `200` kèm
+chi tiết đơn. Nếu câu cập nhật không sửa dòng nào thì không trả hàng: không phải đơn của người gọi → `404`; mọi trạng thái
+khác, kể cả đã `Cancelled` → `409 invalid_status`. Đơn đã quá hạn mà job hết hạn chưa xử lý vẫn hủy được.
+Giỏ hàng không thay đổi.
 
 ---
 
@@ -636,7 +638,7 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | POST | `/orders` | Customer | Header `Idempotency-Key`; body `{ items: [{ skuId, quantity }], shippingName, shippingPhone, shippingAddress, shippingCity }`; `201` đơn mới, `200` khi gửi lại cùng key (§7.7, §8.1); có rate limit (W4-06) |
 | GET | `/orders` | Customer | Chỉ đơn của mình |
 | GET | `/orders/{id}` | Customer | Chỉ đơn của mình; nếu không → `404` |
-| POST | `/orders/{id}/cancel` | Customer | Đơn của mình, chỉ khi `PendingPayment` |
+| POST | `/orders/{id}/cancel` | Customer | Đơn của mình, chỉ khi `PendingPayment`; trả chi tiết đơn |
 | POST | `/orders/{id}/payments` | Customer | Tạo payment giả lập; trả URL trang thanh toán |
 | POST | `/payments/webhook` | Anonymous + chữ ký | |
 | POST | `/mock-gateway/payments/{paymentId}/simulate` | Chỉ Development/Demo | `{ outcome, duplicate, delaySeconds }` |
@@ -774,7 +776,7 @@ stock item), `cart_full` (409, thêm SKU mới vào giỏ đã có 20 dòng).
 | Job hết hạn bị lỗi hoặc server khởi động lại | Mọi trạng thái nằm trong database; lần chạy sau tiếp tục |
 | Tắt ứng dụng khi job đang chạy | Tôn trọng `CancellationToken`; mỗi đơn một transaction |
 | Database không truy cập được | `/api/health/ready` báo lỗi; API trả `503` dạng ProblemDetails; ứng dụng vẫn khởi động được (không làm việc với database lúc khởi động, trừ việc Data Protection thử nạp khóa và chỉ ghi log lỗi, ADR 0004) |
-| Deadlock hoặc lỗi serialization (`40P01`, `40001`) | Chạy lại toàn bộ transaction tối đa 3 lần, chờ một khoảng ngắn ngẫu nhiên (đặt hàng, xuất kho, hết hạn) |
+| Deadlock hoặc lỗi serialization (`40P01`, `40001`) | Chạy lại toàn bộ transaction tối đa 3 lần, chờ một khoảng ngắn ngẫu nhiên (đặt hàng, hủy đơn, xuất kho, hết hạn) |
 | Đầy ổ cứng | Ngăn bằng xoay vòng log và giới hạn thời gian giữ backup (§11.6) |
 | Deploy lỗi | Deploy lại image tag của phiên bản trước (§11.6) |
 
@@ -1015,7 +1017,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
   đơn + dòng đơn + reservation + dọn giỏ trong một transaction, idempotency key và request hash,
   giới hạn đơn chờ thanh toán, thử lại khi gặp deadlock/lỗi serialization.
 - [x] **W3-04** (#71) Danh sách và chi tiết đơn của tôi, có kiểm tra quyền sở hữu (test IDOR).
-- [ ] **W3-05** Khách hủy đơn.
+- [ ] **W3-05** (#74) Khách hủy đơn.
 - [ ] ⭐ **W3-06** Test đồng thời C1 và C2.
 - [ ] **W3-07** Storefront: trang giỏ hàng, thanh toán, đơn của tôi và chi tiết đơn.
 
@@ -1156,6 +1158,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-12 | Giữ hàng (W3-02): `stock_reservations` thêm `CreatedAt`/`UpdatedAt`, các ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.2, §6.6); các thao tác giữ hàng bắt buộc chạy trong transaction của bên gọi, reserve dừng ở SKU thiếu hàng đầu tiên, release/commit/ship trả về số reservation đã đổi (0 khi gọi lại hoặc sai trạng thái); làm rõ Reservation (`GLOSSARY.md`) (#63) | Chủ dự án |
 
 | 2026-12-13 | Thiết kế đặt hàng (W3-03): request đặt hàng mang theo các dòng và thông tin giao hàng, nên gửi lại cùng key vẫn khớp sau khi giỏ đã được dọn (§7.7, `GLOSSARY.md`: Checkout); key được kiểm tra trước SKU; gửi lại trả giá trị hiện tại của đơn với `200`; các lần đặt hàng của một khách chạy lần lượt nhờ advisory lock cấp transaction, và việc kiểm tra key cùng số đơn chờ được lặp lại khi giữ khóa (§8.1); đơn chờ đã quá hạn không tính vào giới hạn 3 đơn (§7.6); mã lỗi mới `sku_unavailable` và `skuIds` trong `out_of_stock` (§9); `orders` thêm `CreatedAt`/`UpdatedAt` và các ràng buộc, `order_lines` thêm ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.3, §6.6); mã đơn dùng offset cố định UTC+7 thay cho múi giờ `Asia/Ho_Chi_Minh` (§6.6); rate limit cho `POST /orders` vẫn thuộc W4-06; kho ứng viên chỉ gồm các kho đang hoạt động có stock item cho mọi SKU của đơn (§7.4) | Chủ dự án |
+| 2026-12-15 | Khách hủy đơn (W3-05): trả chi tiết đơn; hủy lại đơn đã hủy là `409 invalid_status`, không phải thành công; đơn quá hạn vẫn hủy được tới khi job hết hạn xử lý (§8.6, §9); thêm hủy đơn vào danh sách thử lại khi deadlock (§11.3) | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở

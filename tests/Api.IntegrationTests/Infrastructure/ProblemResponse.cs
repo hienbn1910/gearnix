@@ -14,6 +14,10 @@ public sealed record ProblemResponse(HttpStatusCode Status, string? ContentType,
 
     public string RawBody => Body.GetRawText();
 
+    /// <summary>For comparing two problems: everything but <c>traceId</c>, which differs on every request.</summary>
+    public string BodyWithoutTraceId => string.Join(",",
+        Body.EnumerateObject().Where(p => p.Name != "traceId").Select(p => $"{p.Name}={p.Value.GetRawText()}"));
+
     public static async Task<ProblemResponse> ReadAsync(HttpResponseMessage response)
     {
         var json = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);

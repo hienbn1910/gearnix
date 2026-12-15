@@ -14,6 +14,10 @@ public static class OrderingErrors
     public static readonly Error TooManyPendingOrders = new("too_many_pending_orders", ErrorKind.Conflict,
         $"At most {CheckoutService.MaxPendingOrders} unpaid orders at once. Pay or cancel one before ordering again.");
 
+    /// <summary>The order's current status does not allow the requested change (Workflow.md §7.3).</summary>
+    public static readonly Error InvalidStatus = new("invalid_status", ErrorKind.Conflict,
+        "The order's current status does not allow this action.");
+
     /// <summary>The idempotency key already belongs to a different checkout request of this customer (§7.7).</summary>
     public static readonly Error IdempotencyKeyReused = new("idempotency_key_reused", ErrorKind.Conflict,
         "This Idempotency-Key was already used for a different checkout request. Use a new key for a new attempt.");
