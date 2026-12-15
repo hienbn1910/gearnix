@@ -972,7 +972,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Task xong khi pull request (`Closes #14`) được merge. Commit cuối của chính pull request đó đánh dấu ở đây và trong
   `Workflow.md`, nên dấu tick vào `main` cùng lúc với code.
 
-**Giai đoạn hiện tại:** Tuần 3 — đang làm (tiếp theo: W3-06)
+**Giai đoạn hiện tại:** Tuần 3 — đang làm (tiếp theo: W3-07)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -1019,7 +1019,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
   giới hạn đơn chờ thanh toán, thử lại khi gặp deadlock/lỗi serialization.
 - [x] **W3-04** (#71) Danh sách và chi tiết đơn của tôi, có kiểm tra quyền sở hữu (test IDOR).
 - [x] **W3-05** (#74) Khách hủy đơn.
-- [ ] ⭐ **W3-06** (#77) Test đồng thời C1 và C2.
+- [x] ⭐ **W3-06** (#77) Test đồng thời C1 và C2.
 - [ ] **W3-07** Storefront: trang giỏ hàng, thanh toán, đơn của tôi và chi tiết đơn.
 
 ### Tuần 4 — Thanh toán, hết hạn, tìm kiếm, hiệu năng
