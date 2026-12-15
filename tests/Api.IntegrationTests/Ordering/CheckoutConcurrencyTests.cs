@@ -8,50 +8,53 @@ using static Gearnix.Api.IntegrationTests.Ordering.OrdersApi;
 namespace Gearnix.Api.IntegrationTests.Ordering;
 
 /// <summary>
-/// Checkouts at the same moment (Rule.md §9; issue #68, seam 2). Small versions of C1 and C2; the full-size runs are
-/// W3-06.
+/// Checkouts at the same moment (Rule.md §9): C1 and C2 of Workflow.md §13.3 at full size (issue #77), and the
+/// pending-order limit (issue #68). Requests reach the API in memory and the database pool holds 50 connections, so the
+/// 1,000-user run over a real network is a load test (W4-07).
 /// </summary>
 public sealed class CheckoutConcurrencyTests(PostgresFixture postgres)
 {
-    private const int Parallel = 20;
-
+    /// <summary>C1: the core promise. One unit, 200 customers, and it is sold once.</summary>
     [Fact]
     public async Task Checkout_ManyCustomersForTheLastUnit_ExactlyOneGetsIt()
     {
+        const int buyers = 200;
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 1);
-        var customers = Enumerable.Range(0, Parallel).Select(_ => CartApi.NewCustomer(factory)).ToList();
+        var customers = Enumerable.Range(0, buyers).Select(_ => CartApi.NewCustomer(factory)).ToList();
 
         var responses = await Task.WhenAll(
             customers.Select(customer => PostCheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)))));
         var codes = await Task.WhenAll(responses.Select(async r => (r.StatusCode, (await ProblemResponse.ReadAsync(r)).Code)));
 
         Assert.Equal(1, codes.Count(c => c.StatusCode == HttpStatusCode.Created));
-        Assert.Equal(Parallel - 1, codes.Count(c => c == (HttpStatusCode.Conflict, "out_of_stock")));
+        Assert.Equal(buyers - 1, codes.Count(c => c == (HttpStatusCode.Conflict, "out_of_stock")));
         Assert.Equal((1, 1), await InventoryApi.StockOfAsync(admin, warehouse, sku));
         customers.ForEach(c => c.Dispose());
     }
 
+    /// <summary>C2: one checkout repeated 50 times, as a client does when it gets no answer, is one order.</summary>
     [Fact]
     public async Task Checkout_SameKeyManyTimesAtOnce_CreatesExactlyOneOrderAndEveryResponseNamesIt()
     {
+        const int repeats = 50;
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         var customerId = Guid.CreateVersion7();
         using var customer = factory.CreateApiClientAs(customerId, "Customer");
-        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 2 * repeats); // enough for every repeat to be an order
         var key = Guid.NewGuid().ToString();
         var body = CheckoutBody("Hà Nội", (sku, 2));
 
-        var responses = await Task.WhenAll(Enumerable.Range(0, Parallel).Select(_ => PostCheckoutAsync(customer, body, key)));
+        var responses = await Task.WhenAll(Enumerable.Range(0, repeats).Select(_ => PostCheckoutAsync(customer, body, key)));
 
         Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
-        Assert.Equal(Parallel - 1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(repeats - 1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
         var orders = await Task.WhenAll(responses.Select(r => ReadOrderAsync(r, r.StatusCode)));
         Assert.Single(orders.Select(o => o.Id).Distinct());
         Assert.Equal(1, await CountOrdersAsync(postgres.ConnectionString, customerId));
-        Assert.Equal((10, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+        Assert.Equal((2 * repeats, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
     }
 
     [Fact]
