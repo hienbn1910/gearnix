@@ -19,7 +19,7 @@ namespace Gearnix.Api.IntegrationTests.Infrastructure;
 public sealed class PostgresFixture : IAsyncLifetime
 {
     // PostgreSQL allows 100 connections by default. Every fresh database (CreateFreshDatabaseAsync) gets a connection
-    // pool of its own, idle connections stay open for a while, and the concurrency tests open about 20 at once, so a
+    // pool of its own, idle connections stay open for a while, and the concurrency tests fill one pool (50), so a
     // parallel run went past 100 ("53300: too many clients already"). The limit is raised for tests only.
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:17")
         .WithCommand("-c", "max_connections=300")
