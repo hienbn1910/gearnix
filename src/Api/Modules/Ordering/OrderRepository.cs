@@ -99,6 +99,22 @@ public sealed class OrderRepository(AppDbContext dbContext)
             .Select(o => new OrderPaymentState(o.Status, o.Total, o.ExpiresAt))
             .SingleOrDefaultAsync(cancellationToken);
 
+    public bool HasOpenTransaction => dbContext.Database.CurrentTransaction is not null;
+
+    /// <summary>
+    /// Marks the order paid if it is still <see cref="OrderStatus.PendingPayment"/>; returns whether it did. One conditional
+    /// UPDATE, like <see cref="TryCancelOwnAsync"/>: payment, cancellation and expiry can never both succeed.
+    /// </summary>
+    public async Task<bool> TryMarkPaidAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.PendingPayment)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(o => o.Status, OrderStatus.Paid)
+                    .SetProperty(o => o.PaidAt, now)
+                    .SetProperty(o => o.UpdatedAt, now),
+                cancellationToken) == 1;
+
     /// <summary>Whether the order exists and belongs to the customer, whatever its status.</summary>
     public Task<bool> OwnsAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken) =>
         dbContext.Orders.AnyAsync(o => o.Id == orderId && o.CustomerId == customerId, cancellationToken);

@@ -5,7 +5,10 @@ using System.Text.Json.Serialization;
 using FluentValidation;
 
 using Gearnix.Api.Common.Errors;
+using Gearnix.Api.Common.Time;
+using Gearnix.Api.Modules.Ordering;
 using Gearnix.Api.Modules.Payment.Dtos;
+using Gearnix.Api.Modules.Payment.Entities;
 
 using Microsoft.Extensions.Options;
 
@@ -13,6 +16,8 @@ namespace Gearnix.Api.Modules.Payment;
 
 /// <summary>Handles the payment gateway's webhooks (Workflow.md §7.9): first whether to believe it, then what it changes.</summary>
 public sealed class PaymentWebhookService(
+    PaymentRepository payments,
+    IOrderingService ordering,
     IValidator<PaymentWebhook> validator,
     IOptions<PaymentOptions> options,
     TimeProvider timeProvider,
@@ -45,7 +50,11 @@ public sealed class PaymentWebhookService(
             return PaymentErrors.InvalidWebhook;
         }
 
-        await Task.CompletedTask;
+        await using var transaction = await payments.BeginTransactionAsync(cancellationToken);
+        await payments.TrySettleAsync(webhook.PaymentId, PaymentStatus.Succeeded, webhook.ProviderTransactionId,
+            UtcClock.UtcNow(timeProvider), cancellationToken);
+        await ordering.MarkPaidAsync(webhook.OrderId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Result.Success;
     }
 
