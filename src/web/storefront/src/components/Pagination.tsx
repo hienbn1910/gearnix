@@ -1,21 +1,22 @@
 import { Link } from 'react-router'
-import { type ProductFilters, writeFilters } from '../lib/productFilters'
 
 type Props = {
-  filters: ProductFilters
+  page: number
   totalPages: number
+  /** The query string of another page, keeping the list's filters. */
+  searchFor: (page: number) => string
 }
 
-export function Pagination({ filters, totalPages }: Props) {
-  if (totalPages <= 1 && filters.page === 1) return null
+export function Pagination({ page, totalPages, searchFor }: Props) {
+  if (totalPages <= 1 && page === 1) return null
 
   const linkClass = 'rounded-md border border-border bg-white px-4 py-2 hover:border-primary hover:text-primary-hover'
   const disabledClass = 'rounded-md border border-border px-4 py-2 text-muted'
 
   return (
     <nav aria-label="Phân trang" className="mt-6 flex flex-wrap items-center gap-3">
-      {filters.page > 1 ? (
-        <Link to={{ search: writeFilters({ ...filters, page: filters.page - 1 }) }} className={linkClass}>
+      {page > 1 ? (
+        <Link to={{ search: searchFor(page - 1) }} className={linkClass}>
           Trang trước
         </Link>
       ) : (
@@ -24,10 +25,10 @@ export function Pagination({ filters, totalPages }: Props) {
         </span>
       )}
       <span>
-        Trang {filters.page} / {Math.max(totalPages, 1)}
+        Trang {page} / {Math.max(totalPages, 1)}
       </span>
-      {filters.page < totalPages ? (
-        <Link to={{ search: writeFilters({ ...filters, page: filters.page + 1 }) }} className={linkClass}>
+      {page < totalPages ? (
+        <Link to={{ search: searchFor(page + 1) }} className={linkClass}>
           Trang sau
         </Link>
       ) : (

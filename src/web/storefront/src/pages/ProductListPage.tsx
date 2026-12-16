@@ -6,7 +6,8 @@ import { ErrorMessage } from '../components/ErrorMessage'
 import { FilterForm } from '../components/FilterForm'
 import { Pagination } from '../components/Pagination'
 import { ProductCard } from '../components/ProductCard'
-import { type FilterValues, type ProductSort, pageSize, readFilters, sortOptions, toApiQuery, writeFilters } from '../lib/productFilters'
+import { pageSize } from '../lib/paging'
+import { type FilterValues, type ProductSort, readFilters, sortOptions, toApiQuery, writeFilters } from '../lib/productFilters'
 
 type ProductPage = components['schemas']['PagedResponseOfStorefrontProductListItem']
 
@@ -115,7 +116,13 @@ export function ProductListPage() {
           </>
         )}
 
-        {products.isSuccess && <Pagination filters={filters} totalPages={totalPages} />}
+        {products.isSuccess && (
+          <Pagination
+            page={filters.page}
+            totalPages={totalPages}
+            searchFor={(page) => writeFilters({ ...filters, page })}
+          />
+        )}
       </section>
     </div>
   )

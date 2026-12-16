@@ -1,6 +1,7 @@
 import type { components } from '../api/client'
 
-type StockStatus = components['schemas']['StockStatus']
+// The OpenAPI document lists null among the values because a cart line's status can be missing; a badge always has one.
+type StockStatus = NonNullable<components['schemas']['StockStatus']>
 
 // The words carry the meaning; the colour only repeats it (it is never the only signal).
 const labels: Record<StockStatus, { text: string; className: string }> = {

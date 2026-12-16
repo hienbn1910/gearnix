@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiFetch, type components } from '../api/client'
-import { type CurrentUser, currentUserKey } from './useCurrentUser'
+import { type CurrentUser, changeCurrentUser } from './useCurrentUser'
 
 type LoginRequest = components['schemas']['LoginRequest']
 type RegisterRequest = components['schemas']['RegisterRequest']
@@ -10,7 +10,7 @@ export function useSignIn() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (request: LoginRequest) => apiFetch<CurrentUser>('/api/auth/login', { method: 'POST', body: request }),
-    onSuccess: (user) => queryClient.setQueryData(currentUserKey, user),
+    onSuccess: (user) => changeCurrentUser(queryClient, user),
   })
 }
 
@@ -20,7 +20,7 @@ export function useRegister() {
   return useMutation({
     mutationFn: (request: RegisterRequest) =>
       apiFetch<CurrentUser>('/api/auth/register', { method: 'POST', body: request }),
-    onSuccess: (user) => queryClient.setQueryData(currentUserKey, user),
+    onSuccess: (user) => changeCurrentUser(queryClient, user),
   })
 }
 
@@ -35,6 +35,6 @@ export function useSignOut() {
         if (!(error instanceof ApiError && error.status === 401)) throw error
       }
     },
-    onSuccess: () => queryClient.setQueryData(currentUserKey, null),
+    onSuccess: () => changeCurrentUser(queryClient, null),
   })
 }
