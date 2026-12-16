@@ -50,6 +50,16 @@ export function CartPage() {
           <p className="mt-4 text-right text-lg" aria-live="polite">
             Tổng cộng: <span className="font-bold text-primary">{formatVnd(cart.data.total)}</span>
           </p>
+          {cart.data.items.some((line) => line.isAvailable) && (
+            <p className="mt-4 text-right">
+              <Link
+                to="/checkout"
+                className="inline-block rounded-md bg-primary px-6 py-2 font-medium text-white hover:bg-primary-hover"
+              >
+                Đặt hàng
+              </Link>
+            </p>
+          )}
         </>
       )}
     </div>
