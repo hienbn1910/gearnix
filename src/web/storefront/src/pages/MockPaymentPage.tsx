@@ -105,9 +105,10 @@ function PaymentDetails({ received, paymentId, step, setStep, reload }: DetailsP
       onSuccess: () => goTo(request.outcome === 'Failed' ? 'failed' : 'waiting'),
       onError: (error) => {
         isSent.current = false
-        if (!(error instanceof ApiError)) return
-        if (error.status === 409) goTo('alreadySettled')
-        if (error.status === 404) goTo('unknownPayment')
+        const status = error instanceof ApiError ? error.status : undefined
+        if (status === 409) goTo('alreadySettled')
+        else if (status === 404) goTo('unknownPayment')
+        else goTo('choosing') // the buttons are back; the error is shown above them
       },
     })
   }
@@ -133,7 +134,7 @@ function PaymentDetails({ received, paymentId, step, setStep, reload }: DetailsP
       {isUnpaid && <PaymentDeadline received={received} onDeadline={reload} />}
 
       <p role="status" className={isUnpaid && step === 'failed' ? 'text-danger' : ''}>
-        {isUnpaid ? stepMessage(step, simulate.variables) : endedMessage[order.status]}
+        {isUnpaid ? stepMessage(step, simulate.isSuccess ? simulate.variables : undefined) : endedMessage[order.status]}
       </p>
 
       {isUnpaid && step === 'choosing' && (
@@ -160,7 +161,12 @@ function PaymentDetails({ received, paymentId, step, setStep, reload }: DetailsP
           )}
           {/* Not after "noAnswer": the result may still be on its way, and a second payment could charge twice. */}
           {(step === 'failed' || step === 'alreadySettled' || step === 'unknownPayment') && canStartPayment(order) && (
-            <StartPayment orderId={order.id} label="Thanh toán lại" replace />
+            <StartPayment
+              orderId={order.id}
+              label="Thanh toán lại"
+              replace
+              onRefused={() => headingRef.current?.focus()}
+            />
           )}
         </div>
       )}
@@ -177,12 +183,13 @@ const endedMessage: Partial<Record<ReceivedOrder['order']['status'], string>> = 
   Expired: 'Đơn hàng đã hết hạn thanh toán.',
 }
 
-function stepMessage(step: Step, request: SimulatePaymentRequest | undefined): string {
+/** `accepted` is the request the gateway accepted on this page, if any. */
+function stepMessage(step: Step, accepted: SimulatePaymentRequest | undefined): string {
   switch (step) {
     case 'choosing':
       return ''
     case 'waiting': {
-      const delay = Number(request?.delaySeconds ?? 0) // the generated type allows text
+      const delay = Number(accepted?.delaySeconds ?? 0) // the generated type allows text
       return delay > 0
         ? `Đang chờ xác nhận thanh toán. Kết quả được gửi trễ ${delay} giây…`
         : 'Đang chờ xác nhận thanh toán…'

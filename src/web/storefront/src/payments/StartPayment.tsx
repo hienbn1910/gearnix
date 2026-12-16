@@ -11,7 +11,7 @@ type Props = {
   /** Replaces the current page in the browser history, so "back" does not return to a finished payment. */
   replace?: boolean
   /** Called when the order can no longer be paid. This button may disappear then, and its own message with it. */
-  onRefused?: (error: ApiError) => void
+  onRefused: (error: ApiError) => void
 }
 
 /** Starts a payment and opens its payment page. Every press is a new payment, so the button is disabled meanwhile. */

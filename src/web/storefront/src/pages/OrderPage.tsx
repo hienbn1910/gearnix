@@ -44,9 +44,11 @@ function OrderDetails({ received, reload }: { received: ReceivedOrder; reload: (
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [paymentRefusal, setPaymentRefusal] = useState<ApiError | null>(null)
 
-  const cancel = () =>
+  const cancel = () => {
+    setPaymentRefusal(null)
     // The confirm button lost the focus when it was disabled, and is gone after a status change: continue at the heading.
     cancelOrder.mutate(undefined, { onSettled: () => headingRef.current?.focus() })
+  }
 
   return (
     <article>
@@ -64,9 +66,7 @@ function OrderDetails({ received, reload }: { received: ReceivedOrder; reload: (
 
       <div aria-live="polite">
         {cancelOrder.isSuccess && <p className="mt-4 text-success">Đã hủy đơn hàng.</p>}
-        {paymentRefusal && !cancelOrder.isSuccess && (
-          <p className="mt-4 text-danger">{errorMessage(paymentRefusal)}</p>
-        )}
+        {paymentRefusal && <p className="mt-4 text-danger">{errorMessage(paymentRefusal)}</p>}
         {cancelOrder.isError && <p className="mt-4 text-danger">{errorMessage(cancelOrder.error)}</p>}
       </div>
 
@@ -80,7 +80,7 @@ function OrderDetails({ received, reload }: { received: ReceivedOrder; reload: (
               disabled={cancelOrder.isPending}
               onRefused={(error) => {
                 setPaymentRefusal(error)
-                headingRef.current?.focus() // the button is about to disappear
+                headingRef.current?.focus() // the button has disappeared
               }}
             />
           )}

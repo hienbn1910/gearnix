@@ -8,19 +8,19 @@ export type SimulatePaymentRequest = components['schemas']['SimulatePaymentReque
 
 /**
  * Starts a new payment for an unpaid order. The answer says which page the customer goes to next. `onRefused` is called
- * when the order can no longer be paid.
+ * when the order can no longer be paid, after its real status has been loaded.
  */
-export function useStartPayment(orderId: string, onRefused?: (error: ApiError) => void) {
+export function useStartPayment(orderId: string, onRefused: (error: ApiError) => void) {
   const queryClient = useQueryClient()
   const customerId = useCustomerId()
   return useMutation({
     mutationFn: () =>
       apiFetch<StartedPayment>(`/api/orders/${encodeURIComponent(orderId)}/payments`, { method: 'POST' }),
-    onError: (error) => {
+    onError: async (error) => {
       // The order was paid, cancelled or became overdue in the meantime: show what it is now.
       if (error instanceof ApiError && error.status === 409) {
-        onRefused?.(error)
-        return queryClient.invalidateQueries({ queryKey: orderKey(customerId, orderId) })
+        await queryClient.invalidateQueries({ queryKey: orderKey(customerId, orderId) })
+        onRefused(error)
       }
     },
   })
