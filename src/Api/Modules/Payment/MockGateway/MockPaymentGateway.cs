@@ -11,7 +11,7 @@ namespace Gearnix.Api.Modules.Payment.MockGateway;
 /// system (Workflow.md §5.3): it knows only what it is told when a payment starts, never reads the database, and reports
 /// results only through the webhook. Everything is in memory, so a restart forgets it (accepted, Workflow.md §11.7).
 /// </summary>
-public sealed class MockPaymentGateway(Channel<PaymentWebhook> queue, TimeProvider timeProvider) : IPaymentGateway
+public sealed class MockPaymentGateway(Channel<QueuedWebhook> queue, TimeProvider timeProvider) : IPaymentGateway
 {
     /// <summary>How long a payment is remembered. Far longer than a payment deadline, so late payments can be shown.</summary>
     private static readonly TimeSpan Retention = TimeSpan.FromHours(24);
@@ -39,7 +39,7 @@ public sealed class MockPaymentGateway(Channel<PaymentWebhook> queue, TimeProvid
     /// Settles the customer's payment (GLOSSARY.md: Settle) and queues its webhook. Only the first call succeeds, also
     /// when several arrive at the same moment.
     /// </summary>
-    public Result Settle(Guid customerId, Guid paymentId, PaymentOutcome outcome)
+    public Result Settle(Guid customerId, Guid paymentId, PaymentOutcome outcome, bool duplicate, TimeSpan delay)
     {
         if (!_payments.TryGetValue(paymentId, out var opened)
             || opened.Payment.CustomerId != customerId
@@ -54,8 +54,16 @@ public sealed class MockPaymentGateway(Channel<PaymentWebhook> queue, TimeProvid
         }
 
         var payment = opened.Payment;
-        queue.Writer.TryWrite(new PaymentWebhook( // an unbounded channel always accepts
-            payment.PaymentId, $"MOCK-{Guid.CreateVersion7():N}", payment.OrderId, payment.Amount, outcome));
+        var queued = new QueuedWebhook(
+            new PaymentWebhook(
+                payment.PaymentId, $"MOCK-{Guid.CreateVersion7():N}", payment.OrderId, payment.Amount, outcome),
+            delay);
+        queue.Writer.TryWrite(queued); // an unbounded channel always accepts
+        if (duplicate)
+        {
+            queue.Writer.TryWrite(queued);
+        }
+
         return Result.Success;
     }
 

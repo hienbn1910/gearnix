@@ -11,44 +11,108 @@ using Microsoft.Extensions.Options;
 
 namespace Gearnix.Api.Modules.Payment.MockGateway;
 
-/// <summary>Sends the gateway's queued webhooks to the shop over HTTP, in the background (Workflow.md §7.9).</summary>
+/// <summary>
+/// Sends the gateway's queued webhooks to the shop over HTTP, in the background (Workflow.md §7.9). A webhook that is not
+/// accepted (any answer but 2xx, no answer, no connection) is retried after 1, 5 and 25 seconds and then given up, as
+/// real gateways do. What is still waiting when the application stops is lost (accepted, Workflow.md §11.7).
+/// </summary>
 public sealed class MockWebhookSender(
-    Channel<PaymentWebhook> queue,
+    Channel<QueuedWebhook> queue,
     IHttpClientFactory httpClients,
     IOptions<MockGatewayOptions> gatewayOptions,
     IOptions<PaymentOptions> paymentOptions,
-    TimeProvider timeProvider) : BackgroundService
+    TimeProvider timeProvider,
+    ILogger<MockWebhookSender> logger) : BackgroundService
 {
     public const string HttpClientName = "MockGatewayWebhooks";
     public const string TimestampHeader = "X-Timestamp";
     public const string SignatureHeader = "X-Signature";
 
+    /// <summary>Webhooks in progress at once, so that one waiting for its delay or a retry does not hold up the others.</summary>
+    private const int MaxInProgress = 100;
+
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
+
+    private static readonly TimeSpan[] RetryDelays =
+        [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(25)];
+
     private static readonly JsonSerializerOptions Json =
         new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    // Takes webhooks as they arrive, until the application stops.
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Parallel.ForEachAsync(
+            queue.Reader.ReadAllAsync(stoppingToken),
+            new ParallelOptions { MaxDegreeOfParallelism = MaxInProgress, CancellationToken = stoppingToken },
+            DeliverAsync);
+
+    private async ValueTask DeliverAsync(QueuedWebhook queued, CancellationToken stoppingToken)
     {
-        await foreach (var webhook in queue.Reader.ReadAllAsync(stoppingToken))
+        var webhook = queued.Webhook;
+        if (queued.Delay > TimeSpan.Zero)
         {
-            await SendAsync(webhook, stoppingToken);
+            await Task.Delay(queued.Delay, timeProvider, stoppingToken);
+        }
+
+        // Serialized once: every attempt sends the same bytes.
+        var body = JsonSerializer.SerializeToUtf8Bytes(webhook, Json);
+        for (var attempt = 0; ; attempt++)
+        {
+            if (await TrySendAsync(webhook.PaymentId, body, stoppingToken))
+            {
+                logger.LogInformation("Mock gateway: webhook for payment {PaymentId} was accepted", webhook.PaymentId);
+                return;
+            }
+
+            if (attempt == RetryDelays.Length)
+            {
+                logger.LogWarning("Mock gateway: gave up on the webhook for payment {PaymentId} after {Attempts} attempts",
+                    webhook.PaymentId, attempt + 1);
+                return;
+            }
+
+            await Task.Delay(RetryDelays[attempt], timeProvider, stoppingToken);
         }
     }
 
-    private async Task SendAsync(PaymentWebhook webhook, CancellationToken cancellationToken)
+    /// <summary>One attempt, signed with the current time: a late retry must not look like an old webhook.</summary>
+    private async Task<bool> TrySendAsync(Guid paymentId, byte[] body, CancellationToken stoppingToken)
     {
-        var body = JsonSerializer.SerializeToUtf8Bytes(webhook, Json);
-        var timestamp = timeProvider.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
-        using var request = new HttpRequestMessage(HttpMethod.Post, gatewayOptions.Value.WebhookUrl)
+        using var timeout = new CancellationTokenSource(AttemptTimeout, timeProvider);
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token, stoppingToken);
+        try
         {
-            // Exactly the signed bytes are sent.
-            Content = new ByteArrayContent(body)
+            var timestamp = timeProvider.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
+            using var request = new HttpRequestMessage(HttpMethod.Post, gatewayOptions.Value.WebhookUrl)
             {
-                Headers = { ContentType = new MediaTypeHeaderValue(MediaTypeNames.Application.Json) },
-            },
-        };
-        request.Headers.Add(TimestampHeader, timestamp);
-        request.Headers.Add(SignatureHeader, WebhookSignature.Compute(paymentOptions.Value.WebhookSecret, timestamp, body));
-        using var client = httpClients.CreateClient(HttpClientName);
-        using var response = await client.SendAsync(request, cancellationToken);
+                // Exactly the signed bytes are sent.
+                Content = new ByteArrayContent(body)
+                {
+                    Headers = { ContentType = new MediaTypeHeaderValue(MediaTypeNames.Application.Json) },
+                },
+            };
+            request.Headers.Add(TimestampHeader, timestamp);
+            request.Headers.Add(
+                SignatureHeader, WebhookSignature.Compute(paymentOptions.Value.WebhookSecret, timestamp, body));
+
+            using var client = httpClients.CreateClient(HttpClientName);
+            // Only the status matters, so the answer's body is not read.
+            using var response = await client.SendAsync(
+                request, HttpCompletionOption.ResponseHeadersRead, cancellation.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogInformation("Mock gateway: webhook for payment {PaymentId} was answered with {StatusCode}",
+                    paymentId, (int)response.StatusCode);
+            }
+
+            return response.IsSuccessStatusCode;
+        }
+        // Anything that goes wrong is a failed attempt: an exception leaving a background service would stop the whole
+        // API. Only the application stopping ends the delivery.
+        catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
+        {
+            logger.LogInformation(exception, "Mock gateway: webhook for payment {PaymentId} could not be sent", paymentId);
+            return false;
+        }
     }
 }

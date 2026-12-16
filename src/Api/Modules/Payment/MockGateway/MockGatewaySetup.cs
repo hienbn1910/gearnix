@@ -1,7 +1,5 @@
 using System.Threading.Channels;
 
-using Gearnix.Api.Modules.Payment.Dtos;
-
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.AspNetCore.Mvc.Controllers;
 
@@ -12,11 +10,12 @@ public static class MockGatewaySetup
     /// <summary>Call this in Development and Demo only: whoever can reach the gateway can pay without money.</summary>
     public static IServiceCollection AddMockGateway(this IServiceCollection services)
     {
-        services.AddSingleton(Channel.CreateUnbounded<PaymentWebhook>());
+        services.AddSingleton(Channel.CreateUnbounded<QueuedWebhook>());
         services.AddSingleton<MockPaymentGateway>();
         services.AddSingleton<IPaymentGateway>(provider => provider.GetRequiredService<MockPaymentGateway>());
         services.AddHostedService<MockWebhookSender>();
-        services.AddHttpClient(MockWebhookSender.HttpClientName);
+        services.AddHttpClient(MockWebhookSender.HttpClientName)
+            .RedactLoggedHeaders([MockWebhookSender.SignatureHeader]); // header logging is off by default, but stay safe
         services.AddOptions<MockGatewayOptions>().BindConfiguration(MockGatewayOptions.SectionName);
         services.AddOptions<PaymentOptions>().BindConfiguration(PaymentOptions.SectionName);
         return services;

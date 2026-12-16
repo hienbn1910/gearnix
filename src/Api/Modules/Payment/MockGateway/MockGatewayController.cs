@@ -31,7 +31,8 @@ public sealed class MockGatewayController(MockPaymentGateway gateway, ICurrentUs
     public IActionResult Simulate(Guid paymentId, SimulatePaymentRequest request)
     {
         // Validation has already refused a missing outcome.
-        var result = gateway.Settle(currentUser.Id, paymentId, request.Outcome!.Value);
+        var result = gateway.Settle(currentUser.Id, paymentId, request.Outcome!.Value,
+            request.Duplicate, TimeSpan.FromSeconds(request.DelaySeconds));
         return result.IsSuccess ? Accepted() : this.ToProblem(result.Error);
     }
 }
