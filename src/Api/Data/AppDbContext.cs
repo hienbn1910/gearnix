@@ -3,6 +3,7 @@ using Gearnix.Api.Modules.Catalog.Entities;
 using Gearnix.Api.Modules.Identity.Entities;
 using Gearnix.Api.Modules.Inventory.Entities;
 using Gearnix.Api.Modules.Ordering.Entities;
+using Gearnix.Api.Modules.Payment.Entities;
 
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -44,6 +45,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
 
+    public DbSet<PaymentAttempt> Payments => Set<PaymentAttempt>();
+
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
     {
         // PascalCase in C#, snake_case in PostgreSQL (Workflow.md §6).
@@ -66,6 +69,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.ApplyConfiguration(new CartItemConfiguration());
         modelBuilder.ApplyConfiguration(new OrderConfiguration());
         modelBuilder.ApplyConfiguration(new OrderLineConfiguration());
+        modelBuilder.ApplyConfiguration(new PaymentConfiguration());
         modelBuilder.HasSequence<long>(OrderConfiguration.OrderNumberSequence);
 
         // Trigram matching for Vietnamese product search (Workflow.md §10).
