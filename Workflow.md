@@ -860,11 +860,11 @@ The project assumes **a single API instance**. The table lists what would break 
 | Page | Notes |
 |---|---|
 | Home / product list | Category menu, search box, filters, pagination (no stock status) |
-| Product detail | SKU selector, price, stock status (separate request), add to cart |
-| Cart | Quantities, current prices, stock warnings |
-| Checkout | Shipping form (Zod); place order with an idempotency key; submit button disabled while pending; handles every `409` code |
+| Product detail | SKU selector, price, stock status (separate request), add to cart (adds to the quantity already in the cart, at most 5) |
+| Cart | Quantities, current prices, stock warnings; an unavailable line is marked and left out of the total |
+| Checkout | Shipping form (Zod); place order with an idempotency key; the key is reused while the request is unchanged; submit button disabled while pending; sends every available line, out-of-stock lines are warned about but not blocked; city is free text with the warehouse cities as suggestions; handles every `409` code |
 | Mock payment page | Buttons: Success / Fail / Duplicate webhook / Delayed; then polls the order status |
-| My orders, Order detail | Status, countdown from `ExpiresAt` − `ServerNow`, cancel button |
+| My orders, Order detail | Status, countdown from `ExpiresAt` − `ServerNow` (never the device clock), cancel button with a confirmation step |
 | Login / Register | |
 | Chat widget | **Bonus B1** |
 
@@ -1021,7 +1021,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] **W3-04** (#71) My orders list and detail with ownership checks (IDOR tests).
 - [x] **W3-05** (#74) Customer cancellation.
 - [x] ⭐ **W3-06** (#77) Concurrency tests C1 and C2.
-- [ ] **W3-07** Storefront: cart, checkout, my orders and order detail pages.
+- [ ] **W3-07** (#79) Storefront: cart, checkout, my orders and order detail pages.
 
 ### Week 4 — Payment, expiry, search, performance
 
@@ -1160,6 +1160,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-13 | Checkout design (W3-03): the checkout request carries its lines and shipping details, so a retry with the same key still matches after the cart was emptied (§7.7, `GLOSSARY.md`: Checkout); the key is checked before the SKUs; a repeat returns the order's current values with `200`; one customer's checkouts are serialized by a transaction-level advisory lock and the key and pending-order checks are repeated under it (§8.1); pending orders past their deadline do not count toward the limit of 3 (§7.6); new error code `sku_unavailable` and `skuIds` on `out_of_stock` (§9); `orders` gains `CreatedAt`/`UpdatedAt` and constraints, `order_lines` gains constraints and the unique `(OrderId, SkuId)` index, which replaces the planned `(OrderId)` index (§6.3, §6.6); order numbers use a fixed UTC+7 offset instead of the `Asia/Ho_Chi_Minh` time zone (§6.6); rate limiting of `POST /orders` stays in W4-06; candidate warehouses are only active warehouses holding a stock item for every SKU of the order (§7.4) | Project owner |
 | 2026-12-15 | Customer cancellation (W3-05): returns the order detail; repeating a cancellation is `409 invalid_status`, not a success; an overdue order can be cancelled until the expiry job reaches it (§8.6, §9); cancellation added to the deadlock-retry list (§11.3) | Project owner |
 | 2026-12-15 | A task is ticked by the last commit of its own pull request instead of by a separate one after the merge (§14, `CLAUDE.md` §6 and §14) | Project owner |
+| 2026-12-16 | Storefront cart and orders design (W3-07, §12.1): add to cart adds to the existing quantity; unavailable lines are not sent, out-of-stock lines are warned about but sent; the idempotency key is reused while the request is unchanged; city suggestions; cancellation asks for confirmation | Project owner |
 ---
 
 ## 20. Open questions

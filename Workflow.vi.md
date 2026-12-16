@@ -860,11 +860,11 @@ Dự án giả định **chỉ có một instance API**. Bảng dưới liệt k
 | Trang | Ghi chú |
 |---|---|
 | Trang chủ / danh sách sản phẩm | Menu danh mục, ô tìm kiếm, bộ lọc, phân trang (không hiện trạng thái hàng) |
-| Chi tiết sản phẩm | Chọn SKU, giá, trạng thái hàng (request riêng), thêm vào giỏ |
-| Giỏ hàng | Số lượng, giá hiện tại, cảnh báo tồn kho |
-| Thanh toán | Form giao hàng (Zod); đặt hàng kèm idempotency key; khóa nút gửi khi đang chờ; xử lý mọi mã lỗi `409` |
+| Chi tiết sản phẩm | Chọn SKU, giá, trạng thái hàng (request riêng), thêm vào giỏ (cộng vào số lượng đang có, tối đa 5) |
+| Giỏ hàng | Số lượng, giá hiện tại, cảnh báo tồn kho; dòng ngừng bán được đánh dấu và không tính vào tổng |
+| Thanh toán | Form giao hàng (Zod); đặt hàng kèm idempotency key; dùng lại key khi request không đổi; khóa nút gửi khi đang chờ; gửi mọi dòng còn bán, dòng hết hàng chỉ cảnh báo chứ không chặn; thành phố nhập tự do, có gợi ý các thành phố có kho; xử lý mọi mã lỗi `409` |
 | Trang thanh toán giả lập | Các nút: Thành công / Thất bại / Webhook trùng / Gửi trễ; sau đó polling trạng thái đơn |
-| Đơn của tôi, Chi tiết đơn | Trạng thái, đếm ngược theo `ExpiresAt` − `ServerNow`, nút hủy |
+| Đơn của tôi, Chi tiết đơn | Trạng thái, đếm ngược theo `ExpiresAt` − `ServerNow` (không dùng đồng hồ của máy khách), nút hủy có bước xác nhận |
 | Đăng nhập / Đăng ký | |
 | Khung chat | **Điểm cộng B1** |
 
@@ -1020,7 +1020,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] **W3-04** (#71) Danh sách và chi tiết đơn của tôi, có kiểm tra quyền sở hữu (test IDOR).
 - [x] **W3-05** (#74) Khách hủy đơn.
 - [x] ⭐ **W3-06** (#77) Test đồng thời C1 và C2.
-- [ ] **W3-07** Storefront: trang giỏ hàng, thanh toán, đơn của tôi và chi tiết đơn.
+- [ ] **W3-07** (#79) Storefront: trang giỏ hàng, thanh toán, đơn của tôi và chi tiết đơn.
 
 ### Tuần 4 — Thanh toán, hết hạn, tìm kiếm, hiệu năng
 
@@ -1161,6 +1161,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-13 | Thiết kế đặt hàng (W3-03): request đặt hàng mang theo các dòng và thông tin giao hàng, nên gửi lại cùng key vẫn khớp sau khi giỏ đã được dọn (§7.7, `GLOSSARY.md`: Checkout); key được kiểm tra trước SKU; gửi lại trả giá trị hiện tại của đơn với `200`; các lần đặt hàng của một khách chạy lần lượt nhờ advisory lock cấp transaction, và việc kiểm tra key cùng số đơn chờ được lặp lại khi giữ khóa (§8.1); đơn chờ đã quá hạn không tính vào giới hạn 3 đơn (§7.6); mã lỗi mới `sku_unavailable` và `skuIds` trong `out_of_stock` (§9); `orders` thêm `CreatedAt`/`UpdatedAt` và các ràng buộc, `order_lines` thêm ràng buộc và unique index `(OrderId, SkuId)`, thay cho index `(OrderId)` đã định (§6.3, §6.6); mã đơn dùng offset cố định UTC+7 thay cho múi giờ `Asia/Ho_Chi_Minh` (§6.6); rate limit cho `POST /orders` vẫn thuộc W4-06; kho ứng viên chỉ gồm các kho đang hoạt động có stock item cho mọi SKU của đơn (§7.4) | Chủ dự án |
 | 2026-12-15 | Khách hủy đơn (W3-05): trả chi tiết đơn; hủy lại đơn đã hủy là `409 invalid_status`, không phải thành công; đơn quá hạn vẫn hủy được tới khi job hết hạn xử lý (§8.6, §9); thêm hủy đơn vào danh sách thử lại khi deadlock (§11.3) | Chủ dự án |
 | 2026-12-15 | Task được đánh dấu bằng commit cuối của chính pull request của nó, thay vì một pull request riêng sau khi merge (§14, `CLAUDE.md` §6 và §14) | Chủ dự án |
+| 2026-12-16 | Thiết kế giỏ hàng và đơn hàng trên storefront (W3-07, §12.1): thêm vào giỏ là cộng vào số lượng đang có; dòng ngừng bán không được gửi, dòng hết hàng chỉ cảnh báo và vẫn gửi; dùng lại idempotency key khi request không đổi; gợi ý thành phố; hủy đơn có bước xác nhận | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở
