@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ApiError, apiFetch, type components } from '../api/client'
-import { changeCurrentUser } from './customerData'
-import type { CurrentUser } from './useCurrentUser'
+import { type CurrentUser, changeCurrentUser } from './useCurrentUser'
 
 type LoginRequest = components['schemas']['LoginRequest']
 type RegisterRequest = components['schemas']['RegisterRequest']

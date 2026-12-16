@@ -43,7 +43,7 @@ function OrderDetails({ received, reload }: { received: ReceivedOrder; reload: (
   const headingRef = useRef<HTMLHeadingElement>(null)
 
   const cancel = () =>
-    // The confirm button disappears with the status change, so the focus moves to the heading.
+    // The confirm button lost the focus when it was disabled, and is gone after a status change: continue at the heading.
     cancelOrder.mutate(undefined, { onSettled: () => headingRef.current?.focus() })
 
   return (

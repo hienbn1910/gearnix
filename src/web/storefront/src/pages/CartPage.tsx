@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { CartLineItem } from '../cart/CartLineItem'
+import { CartLineRow } from '../cart/CartLineRow'
 import { useCart } from '../cart/useCart'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { formatVnd } from '../lib/money'
@@ -44,7 +44,7 @@ export function CartPage() {
         <>
           <ul className="mt-2 space-y-3">
             {cart.data.items.map((line) => (
-              <CartLineItem key={line.skuId} line={line} onRemoved={lineRemoved} />
+              <CartLineRow key={line.skuId} line={line} onRemoved={lineRemoved} />
             ))}
           </ul>
           <p className="mt-4 text-right text-lg" aria-live="polite">

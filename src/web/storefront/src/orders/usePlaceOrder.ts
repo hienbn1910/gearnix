@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ApiError, apiFetch, type components } from '../api/client'
 import { useCustomerId } from '../auth/useCurrentUser'
 import { type CartLine, cartQuery } from '../cart/useCart'
@@ -24,7 +24,9 @@ export function usePlaceOrder() {
   const queryClient = useQueryClient()
   const customerId = useCustomerId()
   const attempt = useRef<{ body: string; key: string } | null>(null)
-  return useMutation({
+  // Stays true until an answer settles it: a retry refused with 401 or 429 says nothing about the first request.
+  const [mayHaveBeenPlaced, setMayHaveBeenPlaced] = useState(false)
+  const mutation = useMutation({
     mutationFn: ({ lines, shipping }: ConfirmedOrder) => {
       const request: CreateOrderRequest = {
         ...shipping,
@@ -38,15 +40,18 @@ export function usePlaceOrder() {
         idempotencyKey: attempt.current.key,
       })
     },
+    onError: (error) => {
+      if (isAnswerLost(error)) setMayHaveBeenPlaced(true)
+      // The API looks for an order with this key before anything else, so a 409 means that there is none.
+      else if (error instanceof ApiError && error.status === 409) setMayHaveBeenPlaced(false)
+    },
     // A new order took its lines out of the cart; a refusal means that a stock status or a SKU has changed.
     onSettled: () => void queryClient.invalidateQueries({ queryKey: cartQuery(customerId).queryKey }),
   })
+  return { ...mutation, mayHaveBeenPlaced }
 }
 
-/**
- * Whether the order may exist although the request failed: there was no answer, or the server broke off. Any 4xx
- * means that no order was created.
- */
-export function mayHaveBeenPlaced(error: unknown): boolean {
+/** No answer, or the server broke off: the order may exist although the request failed. A 4xx is a clear refusal. */
+function isAnswerLost(error: unknown): boolean {
   return !(error instanceof ApiError && error.status >= 400 && error.status < 500)
 }

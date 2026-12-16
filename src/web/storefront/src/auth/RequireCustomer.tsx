@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { withReturnTo } from '../lib/returnTo'
@@ -39,5 +40,11 @@ export function RequireCustomer() {
     )
   }
 
-  return <Outlet />
+  // The key starts the page afresh when another customer signs in from another tab, so nothing the first one saw or
+  // typed stays on screen.
+  return (
+    <Fragment key={currentUser.data.id}>
+      <Outlet />
+    </Fragment>
+  )
 }

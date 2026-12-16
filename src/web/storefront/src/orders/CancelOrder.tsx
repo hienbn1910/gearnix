@@ -8,11 +8,13 @@ type Props = {
 /** Cancelling cannot be undone, so it takes a second click. */
 export function CancelOrder({ onCancel, isPending }: Props) {
   const [isConfirming, setIsConfirming] = useState(false)
+  const [wasDeclined, setWasDeclined] = useState(false)
 
   if (!isConfirming) {
     return (
       <button
         type="button"
+        autoFocus={wasDeclined} // the button that had the focus is gone
         onClick={() => setIsConfirming(true)}
         className="rounded-md border border-border bg-white px-4 py-2 hover:border-danger hover:text-danger"
       >
@@ -29,7 +31,10 @@ export function CancelOrder({ onCancel, isPending }: Props) {
         <button
           type="button"
           autoFocus
-          onClick={() => setIsConfirming(false)}
+          onClick={() => {
+            setWasDeclined(true)
+            setIsConfirming(false)
+          }}
           disabled={isPending}
           className="rounded-md border border-border px-4 py-2 hover:border-primary hover:text-primary-hover disabled:text-muted"
         >

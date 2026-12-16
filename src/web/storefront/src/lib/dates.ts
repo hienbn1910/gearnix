@@ -5,7 +5,7 @@ const dateTime = new Intl.DateTimeFormat('vi-VN', {
   timeZone: 'Asia/Ho_Chi_Minh',
 })
 
-/** e.g. "14:05:09 3/12/2026". */
+/** e.g. "14:05:09 3/12/26". */
 export function formatDateTime(iso: string): string {
   return dateTime.format(new Date(iso))
 }

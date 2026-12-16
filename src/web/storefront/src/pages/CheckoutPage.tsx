@@ -8,7 +8,7 @@ import { FormField } from '../components/FormField'
 import { type FieldErrors, apiFieldErrors, focusFirstError, zodFieldErrors } from '../lib/forms'
 import { formatVnd } from '../lib/money'
 import { PlaceOrderError } from '../orders/PlaceOrderError'
-import { type ShippingDetails, mayHaveBeenPlaced, usePlaceOrder } from '../orders/usePlaceOrder'
+import { type ShippingDetails, usePlaceOrder } from '../orders/usePlaceOrder'
 
 // The API's limits (Workflow.md §8.1), so most mistakes are found before anything is sent.
 const requiredText = (missing: string, maxLength: number) =>
@@ -62,8 +62,7 @@ function CheckoutForm({ cartLines, cartTotal }: { cartLines: CartLine[]; cartTot
   // While the order may already exist, the customer can only repeat exactly what they confirmed. The cart cannot be
   // used for that: if the order was created, its lines have left the cart. A changed request would get a new key, and
   // could become a second order.
-  const outcomeUnknown = placeOrder.isError && mayHaveBeenPlaced(placeOrder.error)
-  const confirmed = placeOrder.isPending || outcomeUnknown ? placeOrder.variables : undefined
+  const confirmed = placeOrder.isPending || placeOrder.mayHaveBeenPlaced ? placeOrder.variables : undefined
   const lines = confirmed?.lines ?? cartLines.filter((line) => line.isAvailable)
   const total = confirmed?.total ?? cartTotal
 
@@ -103,7 +102,13 @@ function CheckoutForm({ cartLines, cartTotal }: { cartLines: CartLine[]; cartTot
 
   return (
     <div className="space-y-4">
-      {placeOrder.isError && <PlaceOrderError error={placeOrder.error} order={placeOrder.variables} />}
+      {placeOrder.isError && (
+        <PlaceOrderError
+          error={placeOrder.error}
+          order={placeOrder.variables}
+          mayHaveBeenPlaced={placeOrder.mayHaveBeenPlaced}
+        />
+      )}
 
       {lines.length === 0 ? (
         <div className="text-muted">
@@ -141,7 +146,7 @@ function CheckoutForm({ cartLines, cartTotal }: { cartLines: CartLine[]; cartTot
                         {line.variantName} × {line.quantity}
                       </p>
                     </div>
-                    <p className="font-semibold">{formatVnd(line.lineTotal ?? 0)}</p>
+                    {line.lineTotal !== null && <p className="font-semibold">{formatVnd(line.lineTotal)}</p>}
                   </div>
                   {line.stockStatus === 'OutOfStock' && (
                     <p className="mt-1 text-sm text-warning">Sản phẩm đang hết hàng, đơn có thể không được nhận.</p>

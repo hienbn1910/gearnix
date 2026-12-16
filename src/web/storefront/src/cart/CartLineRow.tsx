@@ -10,7 +10,7 @@ type Props = {
   onRemoved: (name: string) => void
 }
 
-export function CartLineItem({ line, onRemoved }: Props) {
+export function CartLineRow({ line, onRemoved }: Props) {
   const setQuantity = useSetQuantity(line.skuId)
   const name = `${line.productName} — ${line.variantName}`
   const removeLine = useRemoveLine(line.skuId, () => onRemoved(name))
@@ -32,7 +32,7 @@ export function CartLineItem({ line, onRemoved }: Props) {
           <p className="text-sm text-muted">{line.variantName}</p>
           {line.isAvailable ? (
             <>
-              <p className="mt-1 text-sm">Đơn giá: {formatVnd(line.unitPrice ?? 0)}</p>
+              {line.unitPrice !== null && <p className="mt-1 text-sm">Đơn giá: {formatVnd(line.unitPrice)}</p>}
               {line.stockStatus && (
                 <div className="mt-2">
                   <StockStatusBadge status={line.stockStatus} />
@@ -60,7 +60,10 @@ export function CartLineItem({ line, onRemoved }: Props) {
                 // Shows the chosen quantity at once, and the cart's again if the API refuses it. Not disabled
                 // meanwhile: that would take the keyboard focus away.
                 value={setQuantity.isPending ? setQuantity.variables : Number(line.quantity)}
-                onChange={(e) => setQuantity.mutate(Number(e.target.value))}
+                onChange={(e) => {
+                  removeLine.reset() // only the latest action's error is shown
+                  setQuantity.mutate(Number(e.target.value))
+                }}
                 className="rounded-md border border-border bg-white px-3 py-2"
               >
                 {quantityOptions.map((option) => (
@@ -73,7 +76,10 @@ export function CartLineItem({ line, onRemoved }: Props) {
           )}
           <button
             type="button"
-            onClick={() => removeLine.mutate()}
+            onClick={() => {
+              setQuantity.reset()
+              removeLine.mutate()
+            }}
             disabled={removeLine.isPending}
             className="rounded-md border border-border px-3 py-2 hover:border-danger hover:text-danger disabled:text-muted"
           >
