@@ -512,7 +512,7 @@ Roll it back, then load the existing order in a new query.
    - Body: `paymentId` (the merchant reference, echoed back), `providerTransactionId`, `orderId`, `amount`,
      `status` (`Succeeded` or `Failed`).
    - `X-Timestamp` header: Unix time in seconds when the webhook was sent.
-   - `X-Signature` header: HMAC-SHA256 of `"{timestamp}.{rawBody}"`, using a shared secret from configuration/secrets.
+   - `X-Signature` header: HMAC-SHA256 of `"{timestamp}.{rawBody}"` as lower-case hex, using a shared secret from configuration/secrets.
 3. The storefront learns the result by **polling** `GET /api/orders/{id}` every 2 seconds for up to 60 seconds
    (WebSocket/SignalR is out of scope).
 
@@ -539,6 +539,10 @@ wrong when two attempts overlap). Real gateways work the same way with a merchan
 **Mock gateway endpoint.** `/api/mock-gateway/...` exists **only** in the `Development` and `Demo` environments.
 It can simulate success, failure, a duplicate webhook (sent twice) and a delayed webhook.
 The caller must own the payment: a customer cannot pay for someone else's order, even in Demo.
+When a payment starts, the Payment module gives the gateway its id, order id, amount and customer id; the gateway keeps them
+in memory for 24 hours. After a restart it no longer knows the payment, and the customer starts a new one.
+A payment is settled once: simulating it again → `409 invalid_status`. A duplicate webhook has the same `providerTransactionId`.
+Each delivery attempt is signed again with the current time.
 
 ### 7.10 Inventory operations
 
@@ -640,9 +644,9 @@ category tree is small, created by hand and needed whole for the storefront menu
 | GET | `/orders` | Customer | Own orders only |
 | GET | `/orders/{id}` | Customer | Own order only; otherwise `404` |
 | POST | `/orders/{id}/cancel` | Customer | Own order, `PendingPayment` only; returns the order detail |
-| POST | `/orders/{id}/payments` | Customer | Creates a mock payment; returns the payment page URL |
+| POST | `/orders/{id}/payments` | Customer | Own order, `PendingPayment` and before its payment deadline, otherwise `409 invalid_status`; each call creates a new `Pending` payment; `201` with the payment id and the payment page URL; `503` where no gateway is enabled |
 | POST | `/payments/webhook` | Anonymous + signature | |
-| POST | `/mock-gateway/payments/{paymentId}/simulate` | Development/Demo only | `{ outcome, duplicate, delaySeconds }` |
+| POST | `/mock-gateway/payments/{paymentId}/simulate` | Customer; Development/Demo only | `{ outcome, duplicate, delaySeconds }` (`delaySeconds` 0–300); own payment only, otherwise `404`; `202`; a payment already settled → `409 invalid_status` |
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Invalidates the catalog cache |
 | GET/POST/PUT | `/admin/warehouses[...]` | Admin (GET also WarehouseStaff) | |
@@ -663,6 +667,7 @@ category tree is small, created by hand and needed whole for the storefront menu
 | Code | Meaning |
 |---|---|
 | `200` / `201` | Success |
+| `202` | Accepted; the work happens later (mock gateway only) |
 | `400` | Validation error |
 | `401` | Not signed in |
 | `403` | Wrong role (or missing CSRF header, §11.5) |
@@ -863,7 +868,7 @@ The project assumes **a single API instance**. The table lists what would break 
 | Product detail | SKU selector, price, stock status (separate request), add to cart (adds to the quantity already in the cart, at most 5) |
 | Cart | Quantities, current prices, stock warnings; an unavailable line is marked and left out of the total |
 | Checkout | Shipping form (Zod); place order with an idempotency key; the key is reused while the request is unchanged; submit button disabled while pending; sends every available line, out-of-stock lines are warned about but not blocked; city is free text with the warehouse cities as suggestions; handles every `409` code |
-| Mock payment page | Buttons: Success / Fail / Duplicate webhook / Delayed; then polls the order status |
+| Mock payment page | Buttons: Success / Fail / Duplicate webhook / Delayed (seconds, default 10). Fail is reported at once, with a new attempt offered; the others poll the order status: `Paid` returns to the order page, no result after 60 seconds offers "check again" |
 | My orders, Order detail | Status, countdown from `ExpiresAt` − `ServerNow` (never the device clock), cancel button with a confirmation step |
 | Login / Register | |
 | Chat widget | **Bonus B1** |
@@ -972,7 +977,7 @@ Every task follows the full process in `Rule.md` §1.
 - A task is done when its pull request (`Closes #14`) is merged. The last commit of that pull request ticks it here and in
   `Workflow.vi.md`, so the tick reaches `main` together with the work.
 
-**Current phase:** Week 4 — not started (next: W4-01)
+**Current phase:** Week 4 — in progress (current: W4-01)
 
 ### Week 1 — Foundation and Catalog
 
@@ -1025,7 +1030,7 @@ Every task follows the full process in `Rule.md` §1.
 
 ### Week 4 — Payment, expiry, search, performance
 
-- [ ] **W4-01** Start payment + mock gateway (Development/Demo only, HTTP only, background sender with retries,
+- [ ] **W4-01** (#81) Start payment + mock gateway (Development/Demo only, HTTP only, background sender with retries,
   ownership check) + mock payment page with status polling.
 - [ ] ⭐ **W4-02** Payment webhook: timestamped signature, deduplication, amount check, mark paid; test C3.
 - [ ] ⭐ **W4-03** Reservation expiry background job; late payment → `RefundRequired` → `Refunded`; test C4.
@@ -1161,6 +1166,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-15 | Customer cancellation (W3-05): returns the order detail; repeating a cancellation is `409 invalid_status`, not a success; an overdue order can be cancelled until the expiry job reaches it (§8.6, §9); cancellation added to the deadlock-retry list (§11.3) | Project owner |
 | 2026-12-15 | A task is ticked by the last commit of its own pull request instead of by a separate one after the merge (§14, `CLAUDE.md` §6 and §14) | Project owner |
 | 2026-12-16 | Storefront cart and orders design (W3-07, §12.1): add to cart adds to the existing quantity; unavailable lines are not sent, out-of-stock lines are warned about but sent; the idempotency key is reused while the request is unchanged; city suggestions; cancellation asks for confirmation | Project owner |
+| 2026-12-16 | Start payment and mock gateway design (W4-01): the gateway is given the payment's data when it starts and keeps it in memory for 24 hours; every start creates a new payment; overdue orders are refused; a payment is settled once; `simulate` answers `202`; delay 0–300 seconds; each delivery attempt is signed again (§7.9, §9); what the payment page shows (§12.1); delivered as two PRs under one issue (#81) | Project owner |
 ---
 
 ## 20. Open questions

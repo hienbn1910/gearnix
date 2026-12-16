@@ -236,6 +236,7 @@ These are the reason the project exists. Breaking any of them is a critical bug.
 | ✅ Format | `dotnet format`; CI-style check: `dotnet format --verify-no-changes` |
 | ✅ Restore repo tools | `dotnet tool restore` (installs `dotnet-ef` 10.x from `.config/dotnet-tools.json`) |
 | ✅ Local connection string | `dotnet user-secrets set "Database:ConnectionString" "Host=127.0.0.1;Port=<POSTGRES_PORT>;Database=gearnix;Username=gearnix;Password=<POSTGRES_PASSWORD>" --project src/Api` |
+| ✅ Webhook signing secret | `dotnet user-secrets set "Payment:WebhookSecret" "$(openssl rand -hex 32)" --project src/Api` (at least 32 characters; the API does not start in Development without it) |
 | ✅ Add migration | `dotnet ef migrations add <Name> --project src/Api --output-dir Data/Migrations` |
 | ✅ Apply migrations (local only) | `dotnet ef database update --project src/Api` |
 | ✅ Seed (local) | `dotnet run --project src/Api -- seed` (needs `Seed:StaffPassword`/`Seed:AdminPassword`/`Seed:CustomerPassword` in user-secrets; idempotent; seeds roles, demo accounts, the demo catalog, warehouses and initial stock through goods receipts) |
