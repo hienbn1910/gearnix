@@ -68,7 +68,7 @@ public sealed class SimulatePaymentTests(PostgresFixture postgres)
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Accepted);
         Assert.Equal(19, responses.Count(response => response.StatusCode == HttpStatusCode.Conflict));
         Assert.Contains(payment.PaymentId.ToString(), (await _receiver.NextAsync()).Body);
-        Assert.False(_receiver.HasMore);
+        await _receiver.ExpectSilenceAsync();
     }
 
     [Fact]

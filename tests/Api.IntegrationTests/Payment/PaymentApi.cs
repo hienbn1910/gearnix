@@ -43,6 +43,13 @@ internal static class PaymentApi
         return (await response.Content.ReadFromJsonAsync<StartedPaymentBody>(Token))!; // a 201 always has a body
     }
 
+    /// <summary>A started payment for a new order of <paramref name="customer"/>.</summary>
+    public static async Task<Guid> NewPaymentAsync(GearnixApiFactory factory, HttpClient customer)
+    {
+        var order = await PlaceOrderAsync(factory, customer);
+        return (await StartPaymentAsync(customer, order.Id)).PaymentId;
+    }
+
     /// <summary>The demo API with the clock and the webhook receiver under the test's control.</summary>
     public static GearnixApiFactory NewDemoFactory(
         PostgresFixture postgres, WebhookClock clock, FakeWebhookReceiver receiver) =>

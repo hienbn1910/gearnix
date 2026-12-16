@@ -44,7 +44,7 @@ public sealed class MockGatewayTests(PostgresFixture postgres)
         Assert.Equal(order.Id, body.GetProperty("orderId").GetGuid());
         Assert.Equal(order.Total, body.GetProperty("amount").GetDecimal());
         Assert.Equal(outcome, body.GetProperty("status").GetString());
-        Assert.False(receiver.HasMore);
+        await receiver.ExpectSilenceAsync();
     }
 
     [Fact]
@@ -60,7 +60,7 @@ public sealed class MockGatewayTests(PostgresFixture postgres)
         var first = await receiver.NextAsync();
         var second = await receiver.NextAsync();
         Assert.Equal(first.Body, second.Body); // including the providerTransactionId
-        Assert.False(receiver.HasMore);
+        await receiver.ExpectSilenceAsync();
     }
 
     [Fact]
@@ -78,11 +78,31 @@ public sealed class MockGatewayTests(PostgresFixture postgres)
         await SimulateAsync(customer, prompt, new { outcome = "Succeeded" });
 
         Assert.Contains(prompt.ToString(), (await receiver.NextAsync()).Body);
-        Assert.False(receiver.HasMore);
+        await receiver.ExpectSilenceAsync();
         clock.Advance(TimeSpan.FromSeconds(90));
         var late = await receiver.NextAsync();
         Assert.Contains(delayed.ToString(), late.Body);
         Assert.Equal(UnixNow(clock), late.Timestamp); // the time of sending, not of settling
+    }
+
+    [Fact]
+    public async Task Simulate_ManyWebhooksWaiting_DoesNotHoldUpOthers()
+    {
+        var receiver = new FakeWebhookReceiver();
+        await using var factory = NewDemoFactory(postgres, new WebhookClock(), receiver);
+        using var customer = NewCustomer(factory);
+        var order = await PlaceOrderAsync(factory, customer);
+        for (var i = 0; i < 60; i++) // 120 waiting webhooks
+        {
+            var waiting = await StartPaymentAsync(customer, order.Id);
+            await SimulateAsync(
+                customer, waiting.PaymentId, new { outcome = "Succeeded", duplicate = true, delaySeconds = 300 });
+        }
+
+        var prompt = await StartPaymentAsync(customer, order.Id);
+        await SimulateAsync(customer, prompt.PaymentId, new { outcome = "Succeeded" });
+
+        Assert.Contains(prompt.PaymentId.ToString(), (await receiver.NextAsync()).Body);
     }
 
     [Fact]
@@ -108,11 +128,10 @@ public sealed class MockGatewayTests(PostgresFixture postgres)
 
         Assert.Single(attempts.Select(attempt => attempt.Body).Distinct());
 
-        // Given up: however much time passes, the next webhook is the one of the next payment.
+        // Given up, however much time passes.
+        await receiver.ExpectSilenceAsync(); // also gives a wrong extra retry time to start waiting
         clock.Advance(TimeSpan.FromHours(1));
-        var next = await NewPaymentAsync(factory, customer);
-        await SimulateAsync(customer, next, new { outcome = "Succeeded" });
-        Assert.Contains(next.ToString(), (await receiver.NextAsync()).Body);
+        await receiver.ExpectSilenceAsync();
     }
 
     [Fact]
@@ -130,11 +149,9 @@ public sealed class MockGatewayTests(PostgresFixture postgres)
         await clock.PassAsync(TimeSpan.FromSeconds(1));
         await receiver.NextAsync();
 
-        receiver.Answer = (_, _) => Task.FromResult(HttpStatusCode.OK);
+        await receiver.ExpectSilenceAsync(); // also gives a wrong extra retry time to start waiting
         clock.Advance(TimeSpan.FromHours(1));
-        var next = await NewPaymentAsync(factory, customer);
-        await SimulateAsync(customer, next, new { outcome = "Succeeded" });
-        Assert.Contains(next.ToString(), (await receiver.NextAsync()).Body);
+        await receiver.ExpectSilenceAsync();
     }
 
     [Fact]
@@ -170,12 +187,6 @@ public sealed class MockGatewayTests(PostgresFixture postgres)
         clock.Advance(TimeSpan.FromSeconds(10)); // the timeout of one attempt
         await clock.PassAsync(TimeSpan.FromSeconds(5));
         Assert.Contains(payment.ToString(), (await receiver.NextAsync()).Body);
-    }
-
-    private static async Task<Guid> NewPaymentAsync(GearnixApiFactory factory, HttpClient customer)
-    {
-        var order = await PlaceOrderAsync(factory, customer);
-        return (await StartPaymentAsync(customer, order.Id)).PaymentId;
     }
 
     private static string UnixNow(WebhookClock clock) =>

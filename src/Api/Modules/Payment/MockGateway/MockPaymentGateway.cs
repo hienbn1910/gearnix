@@ -20,7 +20,7 @@ public sealed class MockPaymentGateway(Channel<QueuedWebhook> queue, TimeProvide
 
     public string OpenPayment(GatewayPayment payment)
     {
-        // Forgetting here keeps memory bounded without a timer; the mock gateway never holds more than a day of payments.
+        // Old payments are forgotten here, without a timer. This looks at every payment, which is fine for a mock.
         foreach (var (id, opened) in _payments)
         {
             if (IsForgotten(opened))

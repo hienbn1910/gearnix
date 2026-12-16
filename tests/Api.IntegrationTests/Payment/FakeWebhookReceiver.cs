@@ -39,7 +39,15 @@ internal sealed class FakeWebhookReceiver : HttpMessageHandler
         return await _received.Reader.ReadAsync(timeout.Token);
     }
 
-    public bool HasMore => _received.Reader.TryPeek(out _);
+    /// <summary>
+    /// Expects that nothing more arrives. Absence cannot be awaited, so this gives the sender a moment of real time; it can
+    /// miss a very late webhook but never fails without a reason.
+    /// </summary>
+    public async Task ExpectSilenceAsync()
+    {
+        await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+        Assert.False(_received.Reader.TryPeek(out var extra), $"Unexpected webhook: {extra?.Body}");
+    }
 }
 
 internal sealed record ReceivedWebhook(

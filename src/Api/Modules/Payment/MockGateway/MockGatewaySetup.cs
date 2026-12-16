@@ -15,6 +15,8 @@ public static class MockGatewaySetup
         services.AddSingleton<IPaymentGateway>(provider => provider.GetRequiredService<MockPaymentGateway>());
         services.AddHostedService<MockWebhookSender>();
         services.AddHttpClient(MockWebhookSender.HttpClientName)
+            // A redirect is not an acceptance: following one could turn the POST into a GET and look like a success.
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
             .RedactLoggedHeaders([MockWebhookSender.SignatureHeader]); // header logging is off by default, but stay safe
         services.AddOptions<MockGatewayOptions>()
             .BindConfiguration(MockGatewayOptions.SectionName)

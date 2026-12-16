@@ -28,9 +28,6 @@ public sealed class MockWebhookSender(
     public const string TimestampHeader = "X-Timestamp";
     public const string SignatureHeader = "X-Signature";
 
-    /// <summary>Webhooks in progress at once, so that one waiting for its delay or a retry does not hold up the others.</summary>
-    private const int MaxInProgress = 100;
-
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
 
     private static readonly TimeSpan[] RetryDelays =
@@ -39,14 +36,29 @@ public sealed class MockWebhookSender(
     private static readonly JsonSerializerOptions Json =
         new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
 
-    // Takes webhooks as they arrive, until the application stops.
-    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Parallel.ForEachAsync(
-            queue.Reader.ReadAllAsync(stoppingToken),
-            new ParallelOptions { MaxDegreeOfParallelism = MaxInProgress, CancellationToken = stoppingToken },
-            DeliverAsync);
+    /// <summary>
+    /// Takes webhooks as they arrive, until the application stops. Each one is delivered by a task of its own that is not
+    /// awaited here, so one waiting for its delay or a retry never holds up the others. There is no limit on purpose: any
+    /// limit could be filled with waiting webhooks.
+    /// </summary>
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var inProgress = new List<Task>();
+        try
+        {
+            await foreach (var queued in queue.Reader.ReadAllAsync(stoppingToken))
+            {
+                inProgress.RemoveAll(delivery => delivery.IsCompleted);
+                inProgress.Add(DeliverAsync(queued, stoppingToken));
+            }
+        }
+        finally
+        {
+            await Task.WhenAll(inProgress); // stopping cancels them; wait until they have really ended
+        }
+    }
 
-    private async ValueTask DeliverAsync(QueuedWebhook queued, CancellationToken stoppingToken)
+    private async Task DeliverAsync(QueuedWebhook queued, CancellationToken stoppingToken)
     {
         var webhook = queued.Webhook;
         if (queued.Delay > TimeSpan.Zero)

@@ -17,7 +17,7 @@ public sealed class OrderingService(OrderRepository orders, TimeProvider timePro
         }
 
         return order.Status == OrderStatus.PendingPayment && order.ExpiresAt > UtcClock.UtcNow(timeProvider)
-            ? new OrderForPayment(orderId, order.Total)
+            ? new OrderForPayment(order.Total)
             : OrderingErrors.InvalidStatus;
     }
 }
