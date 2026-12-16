@@ -29,16 +29,27 @@ public sealed class GearnixApiFactory(
     public const string UnreachableConnectionString =
         "Host=127.0.0.1;Port=1;Username=nobody;Password=nothing;Database=none";
 
+    /// <summary>Where the mock gateway sends its webhooks in tests; ".test" never resolves to a real host.</summary>
+    public const string WebhookUrl = "http://shop.test/api/payments/webhook";
+
+    public const string WebhookSecret = "test-only-webhook-secret-0123456789abcdef";
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(environment);
         // Added last, so these win over appsettings, user-secrets (loaded in Development) and environment variables.
         // The connection string is always set, so a machine's own value can never leak into a test.
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-            new Dictionary<string, string?>(settings ?? new Dictionary<string, string?>())
+            new Dictionary<string, string?>
             {
-                ["Database:ConnectionString"] = connectionString ?? "",
-            }));
+                // Required where the mock gateway is enabled (Development, Demo); a test can override them.
+                ["MockGateway:WebhookUrl"] = WebhookUrl,
+                ["Payment:WebhookSecret"] = WebhookSecret,
+            }
+            .Concat(settings ?? new Dictionary<string, string?>())
+            .Append(new("Database:ConnectionString", connectionString ?? ""))
+            .GroupBy(setting => setting.Key)
+            .ToDictionary(group => group.Key, group => group.Last().Value)));
 
         // Adds the test-only controllers and validators of this assembly (e.g. TestErrorsController).
         builder.ConfigureTestServices(services =>

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Inventory;
 using Gearnix.Api.IntegrationTests.Ordering;
+using Gearnix.Api.Modules.Payment.MockGateway;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -40,6 +41,27 @@ internal static class PaymentApi
         var response = await PostPaymentAsync(customer, orderId);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<StartedPaymentBody>(Token))!; // a 201 always has a body
+    }
+
+    /// <summary>The demo API with the clock and the webhook receiver under the test's control.</summary>
+    public static GearnixApiFactory NewDemoFactory(
+        PostgresFixture postgres, WebhookClock clock, FakeWebhookReceiver receiver) =>
+        NewDemoFactory(postgres, services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddHttpClient(MockWebhookSender.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => receiver);
+        });
+
+    /// <summary>POST /api/mock-gateway/payments/{id}/simulate.</summary>
+    public static Task<HttpResponseMessage> PostSimulateAsync(HttpClient client, Guid paymentId, object body) =>
+        client.PostAsJsonAsync($"/api/mock-gateway/payments/{paymentId}/simulate", body, Token);
+
+    /// <summary>Simulates and expects the gateway to accept it (202).</summary>
+    public static async Task SimulateAsync(HttpClient customer, Guid paymentId, object body)
+    {
+        var response = await PostSimulateAsync(customer, paymentId, body);
+        Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsByteArrayAsync(Token));
     }
 
     /// <summary>The stored payments of an order, oldest first: no endpoint shows them.</summary>

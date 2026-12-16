@@ -11,7 +11,11 @@ public static class PaymentSetup
         services.AddScoped<PaymentService>();
         if (environment.HasDemoData())
         {
-            services.AddSingleton<IPaymentGateway, MockPaymentGateway>();
+            services.AddMockGateway();
+        }
+        else
+        {
+            services.RemoveMockGatewayRoutes();
         }
 
         return services;
