@@ -512,7 +512,7 @@ Roll it back, then load the existing order in a new query.
    - Body: `paymentId` (the merchant reference, echoed back), `providerTransactionId`, `orderId`, `amount`,
      `status` (`Succeeded` or `Failed`).
    - `X-Timestamp` header: Unix time in seconds when the webhook was sent.
-   - `X-Signature` header: HMAC-SHA256 of `"{timestamp}.{rawBody}"`, using a shared secret from configuration/secrets.
+   - `X-Signature` header: HMAC-SHA256 of `"{timestamp}.{rawBody}"` as lower-case hex, using a shared secret from configuration/secrets.
 3. The storefront learns the result by **polling** `GET /api/orders/{id}` every 2 seconds for up to 60 seconds
    (WebSocket/SignalR is out of scope).
 

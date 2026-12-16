@@ -16,8 +16,14 @@ public static class MockGatewaySetup
         services.AddHostedService<MockWebhookSender>();
         services.AddHttpClient(MockWebhookSender.HttpClientName)
             .RedactLoggedHeaders([MockWebhookSender.SignatureHeader]); // header logging is off by default, but stay safe
-        services.AddOptions<MockGatewayOptions>().BindConfiguration(MockGatewayOptions.SectionName);
-        services.AddOptions<PaymentOptions>().BindConfiguration(PaymentOptions.SectionName);
+        services.AddOptions<MockGatewayOptions>()
+            .BindConfiguration(MockGatewayOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+        services.AddOptions<PaymentOptions>()
+            .BindConfiguration(PaymentOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         return services;
     }
 

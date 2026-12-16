@@ -512,7 +512,7 @@ tại**. Phải rollback, rồi đọc đơn đã có bằng một truy vấn m�
    - Body: `paymentId` (mã tham chiếu của merchant, được gửi trả lại), `providerTransactionId`, `orderId`, `amount`,
      `status` (`Succeeded` hoặc `Failed`).
    - Header `X-Timestamp`: thời điểm gửi webhook, tính bằng giây Unix.
-   - Header `X-Signature`: HMAC-SHA256 của `"{timestamp}.{rawBody}"`, dùng khóa bí mật chung lấy từ cấu hình/secret.
+   - Header `X-Signature`: HMAC-SHA256 của `"{timestamp}.{rawBody}"` viết dạng hex chữ thường, dùng khóa bí mật chung lấy từ cấu hình/secret.
 3. Storefront biết kết quả bằng cách **polling** (hỏi lại liên tục) `GET /api/orders/{id}` mỗi 2 giây, tối đa 60 giây
    (WebSocket/SignalR nằm ngoài phạm vi).
 
