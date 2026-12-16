@@ -972,7 +972,7 @@ Every task follows the full process in `Rule.md` §1.
 - A task is done when its pull request (`Closes #14`) is merged. The last commit of that pull request ticks it here and in
   `Workflow.vi.md`, so the tick reaches `main` together with the work.
 
-**Current phase:** Week 3 — in progress (next: W3-07)
+**Current phase:** Week 4 — not started (next: W4-01)
 
 ### Week 1 — Foundation and Catalog
 
@@ -1021,7 +1021,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] **W3-04** (#71) My orders list and detail with ownership checks (IDOR tests).
 - [x] **W3-05** (#74) Customer cancellation.
 - [x] ⭐ **W3-06** (#77) Concurrency tests C1 and C2.
-- [ ] **W3-07** (#79) Storefront: cart, checkout, my orders and order detail pages.
+- [x] **W3-07** (#79) Storefront: cart, checkout, my orders and order detail pages.
 
 ### Week 4 — Payment, expiry, search, performance
 
