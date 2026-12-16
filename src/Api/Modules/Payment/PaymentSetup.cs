@@ -9,6 +9,13 @@ public static class PaymentSetup
     {
         services.AddScoped<PaymentRepository>();
         services.AddScoped<PaymentService>();
+        services.AddScoped<PaymentWebhookService>();
+
+        // In every environment: the webhook endpoint always exists, and an empty secret would accept anybody's signature.
+        services.AddOptions<PaymentOptions>()
+            .BindConfiguration(PaymentOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
         if (environment.HasDemoData())
         {
             services.AddMockGateway();

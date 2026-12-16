@@ -17,13 +17,9 @@ public static class MockGatewaySetup
         services.AddHttpClient(MockWebhookSender.HttpClientName)
             // A redirect is not an acceptance: following one could turn the POST into a GET and look like a success.
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false })
-            .RedactLoggedHeaders([MockWebhookSender.SignatureHeader]); // header logging is off by default, but stay safe
+            .RedactLoggedHeaders([WebhookSignature.SignatureHeader]); // header logging is off by default, but stay safe
         services.AddOptions<MockGatewayOptions>()
             .BindConfiguration(MockGatewayOptions.SectionName)
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-        services.AddOptions<PaymentOptions>()
-            .BindConfiguration(PaymentOptions.SectionName)
             .ValidateDataAnnotations()
             .ValidateOnStart();
         return services;

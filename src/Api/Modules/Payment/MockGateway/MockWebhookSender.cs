@@ -25,8 +25,6 @@ public sealed class MockWebhookSender(
     ILogger<MockWebhookSender> logger) : BackgroundService
 {
     public const string HttpClientName = "MockGatewayWebhooks";
-    public const string TimestampHeader = "X-Timestamp";
-    public const string SignatureHeader = "X-Signature";
 
     private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(10);
 
@@ -103,9 +101,9 @@ public sealed class MockWebhookSender(
                     Headers = { ContentType = new MediaTypeHeaderValue(MediaTypeNames.Application.Json) },
                 },
             };
-            request.Headers.Add(TimestampHeader, timestamp);
+            request.Headers.Add(WebhookSignature.TimestampHeader, timestamp);
             request.Headers.Add(
-                SignatureHeader, WebhookSignature.Compute(paymentOptions.Value.WebhookSecret, timestamp, body));
+                WebhookSignature.SignatureHeader, WebhookSignature.Compute(paymentOptions.Value.WebhookSecret, timestamp, body));
 
             using var client = httpClients.CreateClient(HttpClientName);
             // Only the status matters, so the answer's body is not read.

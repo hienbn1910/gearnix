@@ -36,12 +36,25 @@ public sealed class StartupTests
     }
 
     [Fact]
-    public async Task Start_EnvironmentWithoutGateway_NeedsNoGatewaySettings()
+    public async Task Start_EnvironmentWithoutGateway_NeedsNoGatewayUrl()
     {
         await using var factory = new GearnixApiFactory(
             GearnixApiFactory.UnreachableConnectionString,
-            settings: new Dictionary<string, string?> { ["MockGateway:WebhookUrl"] = "", ["Payment:WebhookSecret"] = "" });
+            settings: new Dictionary<string, string?> { ["MockGateway:WebhookUrl"] = "" });
 
         using var client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task Start_EnvironmentWithoutGatewayAndWebhookSecretMissing_FailsWithValidationError()
+    {
+        // The webhook endpoint exists in every environment; with an empty secret anybody could sign a webhook.
+        await using var factory = new GearnixApiFactory(
+            GearnixApiFactory.UnreachableConnectionString,
+            settings: new Dictionary<string, string?> { ["Payment:WebhookSecret"] = "" });
+
+        var error = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+
+        Assert.Contains("WebhookSecret", error.Message);
     }
 }
