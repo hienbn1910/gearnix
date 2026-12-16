@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../api/client'
 import { ErrorMessage } from '../components/ErrorMessage'
@@ -8,7 +8,8 @@ import { formatVnd } from '../lib/money'
 import { CancelOrder } from '../orders/CancelOrder'
 import { OrderStatusBadge } from '../orders/OrderStatusBadge'
 import { PaymentDeadline } from '../orders/PaymentDeadline'
-import { type OrderDetail, type ReceivedOrder, useCancelOrder, useOrder } from '../orders/useOrders'
+import { type OrderDetail, type ReceivedOrder, canStartPayment, useCancelOrder, useOrder } from '../orders/useOrders'
+import { StartPayment } from '../payments/StartPayment'
 import { NotFoundPage } from './NotFoundPage'
 
 export function OrderPage() {
@@ -41,6 +42,7 @@ function OrderDetails({ received, reload }: { received: ReceivedOrder; reload: (
   const { order } = received
   const cancelOrder = useCancelOrder(order.id)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const [paymentRefusal, setPaymentRefusal] = useState<ApiError | null>(null)
 
   const cancel = () =>
     // The confirm button lost the focus when it was disabled, and is gone after a status change: continue at the heading.
@@ -62,13 +64,26 @@ function OrderDetails({ received, reload }: { received: ReceivedOrder; reload: (
 
       <div aria-live="polite">
         {cancelOrder.isSuccess && <p className="mt-4 text-success">Đã hủy đơn hàng.</p>}
+        {paymentRefusal && !cancelOrder.isSuccess && (
+          <p className="mt-4 text-danger">{errorMessage(paymentRefusal)}</p>
+        )}
         {cancelOrder.isError && <p className="mt-4 text-danger">{errorMessage(cancelOrder.error)}</p>}
       </div>
 
       {order.status === 'PendingPayment' && (
         <section aria-label="Thanh toán" className="mt-4 space-y-3">
           <PaymentDeadline received={received} onDeadline={reload} />
-          <p className="text-sm text-muted">Chức năng thanh toán chưa sẵn sàng.</p>
+          {canStartPayment(order) && (
+            <StartPayment
+              orderId={order.id}
+              label="Thanh toán"
+              disabled={cancelOrder.isPending}
+              onRefused={(error) => {
+                setPaymentRefusal(error)
+                headingRef.current?.focus() // the button is about to disappear
+              }}
+            />
+          )}
           <CancelOrder onCancel={cancel} isPending={cancelOrder.isPending} />
         </section>
       )}

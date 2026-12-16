@@ -49,7 +49,7 @@ type RequestOptions = {
 /**
  * Calls the API and returns the JSON body typed as `T`, or throws an `ApiError`.
  * `T` must come from the generated schema; the response itself is not checked at run time.
- * For an endpoint that answers 204 No Content, call it as `apiFetch<void>`.
+ * For an endpoint that answers without a body (202 Accepted, 204 No Content), call it as `apiFetch<void>`.
  */
 export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const method = options.method ?? 'GET'
@@ -73,7 +73,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   }
 
   if (!response.ok) throw await toApiError(response)
-  if (response.status === 204) return undefined as T
+  if (response.status === 202 || response.status === 204) return undefined as T
   try {
     return (await response.json()) as T
   } catch {

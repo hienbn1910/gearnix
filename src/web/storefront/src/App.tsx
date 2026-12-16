@@ -4,6 +4,7 @@ import { SiteHeader } from './components/SiteHeader'
 import { CartPage } from './pages/CartPage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { LoginPage } from './pages/LoginPage'
+import { MockPaymentPage } from './pages/MockPaymentPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OrderPage } from './pages/OrderPage'
 import { OrdersPage } from './pages/OrdersPage'
@@ -26,6 +27,7 @@ export default function App() {
             <Route path="/checkout" element={<CheckoutPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/orders/:id" element={<OrderPage />} />
+            <Route path="/mock-payment/:paymentId" element={<MockPaymentPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
