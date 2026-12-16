@@ -977,7 +977,7 @@ Every task follows the full process in `Rule.md` §1.
 - A task is done when its pull request (`Closes #14`) is merged. The last commit of that pull request ticks it here and in
   `Workflow.vi.md`, so the tick reaches `main` together with the work.
 
-**Current phase:** Week 4 — in progress (current: W4-01)
+**Current phase:** Week 4 — in progress (next: W4-02)
 
 ### Week 1 — Foundation and Catalog
 
@@ -1030,7 +1030,7 @@ Every task follows the full process in `Rule.md` §1.
 
 ### Week 4 — Payment, expiry, search, performance
 
-- [ ] **W4-01** (#81) Start payment + mock gateway (Development/Demo only, HTTP only, background sender with retries,
+- [x] **W4-01** (#81) Start payment + mock gateway (Development/Demo only, HTTP only, background sender with retries,
   ownership check) + mock payment page with status polling.
 - [ ] ⭐ **W4-02** Payment webhook: timestamped signature, deduplication, amount check, mark paid; test C3.
 - [ ] ⭐ **W4-03** Reservation expiry background job; late payment → `RefundRequired` → `Refunded`; test C4.
