@@ -1,6 +1,8 @@
 // The product list's filters, sort and page live in the address bar, so refresh, Back and shared links
 // show the same list. Anything invalid in the address is dropped instead of being sent to the API.
 
+import { pageSize, readPage, readWholeNumber } from './paging'
+
 export const sortOptions = [
   { value: 'newest', label: 'Mới nhất' },
   { value: 'priceAsc', label: 'Giá tăng dần' },
@@ -19,21 +21,12 @@ export type ProductFilters = {
 }
 
 export const defaultSort: ProductSort = 'newest'
-export const pageSize = 20
 
-// The API's limits (Workflow.md §9): whole VND up to 1 billion, brand up to 100 characters, page up to 10,000.
+// The API's limits (Workflow.md §9): whole VND up to 1 billion, brand up to 100 characters.
 export const maxPriceLimit = 1_000_000_000
 export const brandMaxLength = 100
-const maxPage = 10_000
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const wholeNumberPattern = /^\d{1,10}$/
-
-function readWholeNumber(value: string | null, max: number): number | undefined {
-  if (value === null || !wholeNumberPattern.test(value)) return undefined
-  const number = Number(value)
-  return number <= max ? number : undefined
-}
 
 function isSort(value: string | null): value is ProductSort {
   return sortOptions.some((option) => option.value === value)
@@ -48,14 +41,13 @@ export function readFilters(params: URLSearchParams): ProductFilters {
   let maxPrice = readWholeNumber(params.get('maxPrice'), maxPriceLimit)
   if (minPrice !== undefined && maxPrice !== undefined && maxPrice < minPrice) maxPrice = undefined
 
-  const page = readWholeNumber(params.get('page'), maxPage)
   return {
     categoryId: uuidPattern.test(categoryId) ? categoryId : undefined,
     brand: brand !== '' && brand.length <= brandMaxLength ? brand : undefined,
     minPrice,
     maxPrice,
     sort: isSort(sort) ? sort : defaultSort,
-    page: page !== undefined && page >= 1 ? page : 1,
+    page: readPage(params),
   }
 }
 

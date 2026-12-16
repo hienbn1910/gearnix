@@ -26,7 +26,14 @@ export function SiteHeader() {
 
         {currentUser.data ? (
           <div className="flex flex-wrap items-center gap-3">
-            {isCustomer(currentUser.data) && <CartLink className={linkClass} />}
+            {isCustomer(currentUser.data) && (
+              <>
+                <CartLink className={linkClass} />
+                <NavLink to="/orders" className={linkClass}>
+                  Đơn của tôi
+                </NavLink>
+              </>
+            )}
             <span>Xin chào, {currentUser.data.fullName}</span>
             <button
               type="button"

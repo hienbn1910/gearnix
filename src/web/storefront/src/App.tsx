@@ -4,6 +4,8 @@ import { SiteHeader } from './components/SiteHeader'
 import { CartPage } from './pages/CartPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { OrderPage } from './pages/OrderPage'
+import { OrdersPage } from './pages/OrdersPage'
 import { ProductListPage } from './pages/ProductListPage'
 import { ProductPage } from './pages/ProductPage'
 import { RegisterPage } from './pages/RegisterPage'
@@ -20,6 +22,8 @@ export default function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route element={<RequireCustomer />}>
             <Route path="/cart" element={<CartPage />} />
+            <Route path="/orders" element={<OrdersPage />} />
+            <Route path="/orders/:id" element={<OrderPage />} />
           </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
