@@ -8,7 +8,7 @@ type OrderPage = components['schemas']['PagedResponseOfOrderSummaryResponse']
 export type OrderDetail = components['schemas']['OrderDetailResponse']
 
 const ordersKey = (customerId: string | undefined) => [...customerKey(customerId), 'orders'] as const
-const orderKey = (customerId: string | undefined, id: string) => [...ordersKey(customerId), 'detail', id] as const
+export const orderKey = (customerId: string | undefined, id: string) => [...ordersKey(customerId), 'detail', id] as const
 
 /** One page of the customer's orders, newest first. */
 export function useOrders(page: number) {
@@ -34,13 +34,27 @@ async function receive(answer: Promise<OrderDetail>): Promise<ReceivedOrder> {
 
 const orderPath = (id: string) => `/api/orders/${encodeURIComponent(id)}`
 
-export function useOrder(id: string) {
+/**
+ * With `pollEveryMs` an unpaid order is fetched again at that interval, also after a failed attempt, until its status
+ * changes.
+ */
+export function useOrder(id: string, pollEveryMs?: number) {
   const customerId = useCustomerId()
   return useQuery({
     queryKey: orderKey(customerId, id),
     queryFn: ({ signal }) => receive(apiFetch<OrderDetail>(orderPath(id), { signal })),
+    refetchInterval: ({ state }) =>
+      pollEveryMs !== undefined && state.data?.order.status === 'PendingPayment' ? pollEveryMs : false,
     enabled: customerId !== undefined,
   })
+}
+
+/**
+ * Whether a payment may still be started, by the server's clock at the time of the answer. The API decides for real: it
+ * refuses an order that became overdue since.
+ */
+export function canStartPayment(order: OrderDetail): boolean {
+  return order.status === 'PendingPayment' && Date.parse(order.expiresAt) > Date.parse(order.serverNow)
 }
 
 /** Cancels an unpaid order. The API answers with the cancelled order, which replaces the cached one. */
