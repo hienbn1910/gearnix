@@ -14,12 +14,14 @@ namespace Gearnix.Api.IntegrationTests.Infrastructure;
 
 /// <summary>
 /// Runs the API in memory against the given database connection string, in the Test environment unless another
-/// environment is given. Extra settings override every other configuration source.
+/// environment is given. Extra settings override every other configuration source;
+/// <paramref name="configureServices"/> replaces services at the system boundary (the clock, outgoing HTTP).
 /// </summary>
 public sealed class GearnixApiFactory(
     string? connectionString,
     string environment = "Test",
-    IReadOnlyDictionary<string, string?>? settings = null) : WebApplicationFactory<Program>
+    IReadOnlyDictionary<string, string?>? settings = null,
+    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
     private const string TestOrCookieScheme = "TestOrCookie";
 
@@ -52,6 +54,8 @@ public sealed class GearnixApiFactory(
                         ? TestAuthHandler.SchemeName
                         : IdentityConstants.ApplicationScheme);
             services.PostConfigure<AuthenticationOptions>(options => options.DefaultScheme = TestOrCookieScheme);
+
+            configureServices?.Invoke(services);
         });
     }
 

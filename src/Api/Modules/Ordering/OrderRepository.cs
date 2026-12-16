@@ -91,6 +91,14 @@ public sealed class OrderRepository(AppDbContext dbContext)
                     .SetProperty(o => o.UpdatedAt, now),
                 cancellationToken) == 1;
 
+    /// <summary>What decides whether the customer's order can be paid, or <c>null</c> when it is not theirs.</summary>
+    public Task<OrderPaymentState?> FindOwnPaymentStateAsync(
+        Guid customerId, Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Orders.AsNoTracking()
+            .Where(o => o.Id == orderId && o.CustomerId == customerId)
+            .Select(o => new OrderPaymentState(o.Status, o.Total, o.ExpiresAt))
+            .SingleOrDefaultAsync(cancellationToken);
+
     /// <summary>Whether the order exists and belongs to the customer, whatever its status.</summary>
     public Task<bool> OwnsAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken) =>
         dbContext.Orders.AnyAsync(o => o.Id == orderId && o.CustomerId == customerId, cancellationToken);

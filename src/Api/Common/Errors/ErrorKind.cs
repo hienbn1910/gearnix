@@ -8,4 +8,5 @@ public enum ErrorKind
     NotFound,
     Conflict,
     Forbidden,
+    Unavailable,
 }
