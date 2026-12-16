@@ -162,7 +162,7 @@ function SelectedSkuStockStatus({ slug, skuId }: { slug: string; skuId: string }
     <div className="mt-2" aria-live="polite">
       {stockStatus.isPending ? (
         <p className="text-sm text-muted">Đang kiểm tra tồn kho…</p>
-      ) : status !== undefined ? (
+      ) : status ? (
         // After a failed refetch the last known status stays on screen: it is at most a few seconds old.
         <StockStatusBadge status={status} />
       ) : (

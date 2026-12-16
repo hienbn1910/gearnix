@@ -11,13 +11,16 @@ export class ApiError extends Error {
   readonly code: string
   /** Field errors from a 400 response, keyed by camelCase field name. */
   readonly errors: Record<string, string[]>
+  /** The SKUs a 409 is about (`out_of_stock`, `sku_unavailable`); empty for every other error. */
+  readonly skuIds: string[]
 
-  constructor(status: number, code: string, errors: Record<string, string[]> = {}) {
+  constructor(status: number, code: string, errors: Record<string, string[]> = {}, skuIds: string[] = []) {
     super(`API error ${status}: ${code}`)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.errors = errors
+    this.skuIds = skuIds
   }
 }
 
@@ -38,6 +41,8 @@ const codeForStatus: Record<number, string> = {
 type RequestOptions = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
   body?: unknown
+  /** Sent as the `Idempotency-Key` header, so repeating the request is safe (Workflow.md §7.7). */
+  idempotencyKey?: string
   signal?: AbortSignal
 }
 
@@ -51,6 +56,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (unsafeMethods.has(method)) headers['X-CSRF'] = '1' // CSRF protection (ADR 0006)
   if (options.body !== undefined) headers['Content-Type'] = 'application/json'
+  if (options.idempotencyKey !== undefined) headers['Idempotency-Key'] = options.idempotencyKey
 
   let response: Response
   try {
@@ -82,11 +88,12 @@ async function toApiError(response: Response): Promise<ApiError> {
   try {
     const body: unknown = await response.json()
     if (typeof body === 'object' && body !== null) {
-      const { code, errors } = body as { code?: unknown; errors?: unknown }
+      const { code, errors, skuIds } = body as { code?: unknown; errors?: unknown; skuIds?: unknown }
       return new ApiError(
         response.status,
         typeof code === 'string' ? code : fallbackCode,
         isFieldErrors(errors) ? errors : {},
+        isTextList(skuIds) ? skuIds : [],
       )
     }
   } catch {
@@ -99,6 +106,10 @@ function isFieldErrors(value: unknown): value is Record<string, string[]> {
   return (
     typeof value === 'object' &&
     value !== null &&
-    Object.values(value).every((v) => Array.isArray(v) && v.every((m) => typeof m === 'string'))
+    Object.values(value).every(isTextList)
   )
+}
+
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
 }

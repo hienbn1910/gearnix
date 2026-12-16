@@ -15,6 +15,13 @@ const messages: Record<string, string> = {
   csrf_header_missing: 'Yêu cầu bị từ chối. Vui lòng tải lại trang rồi thử lại.',
   invalid_credentials: 'Email hoặc mật khẩu không đúng.',
   email_taken: 'Email này đã được đăng ký.',
+  cart_full: 'Giỏ hàng đã có 20 loại sản phẩm, là mức tối đa. Hãy xóa bớt một loại rồi thêm lại.',
+  out_of_stock:
+    'Không có kho nào đủ hàng cho cả đơn. Mỗi đơn được giao từ một kho duy nhất, nên bạn hãy giảm số lượng hoặc tách thành nhiều đơn.',
+  sku_unavailable: 'Một số sản phẩm vừa ngừng bán nên chưa thể đặt hàng.',
+  too_many_pending_orders: 'Bạn đang có 3 đơn chưa thanh toán, là mức tối đa. Hãy hủy bớt một đơn rồi đặt lại.',
+  idempotency_key_reused: 'Lần đặt hàng trước của bạn có thể đã thành công. Hãy xem lại đơn của bạn trước khi đặt tiếp.',
+  invalid_status: 'Đơn hàng đã đổi trạng thái nên không thể thực hiện thao tác này.',
 }
 
 const fallback = 'Đã có lỗi xảy ra. Vui lòng thử lại.'
