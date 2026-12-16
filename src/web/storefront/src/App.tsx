@@ -1,5 +1,7 @@
 import { Route, Routes } from 'react-router'
+import { RequireCustomer } from './auth/RequireCustomer'
 import { SiteHeader } from './components/SiteHeader'
+import { CartPage } from './pages/CartPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProductListPage } from './pages/ProductListPage'
@@ -16,6 +18,9 @@ export default function App() {
           <Route path="/products/:slug" element={<ProductPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route element={<RequireCustomer />}>
+            <Route path="/cart" element={<CartPage />} />
+          </Route>
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </main>

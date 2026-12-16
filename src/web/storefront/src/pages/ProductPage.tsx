@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { ApiError, apiFetch, type components } from '../api/client'
+import { AddToCart } from '../cart/AddToCart'
 import { ErrorMessage } from '../components/ErrorMessage'
 import { StockStatusBadge } from '../components/StockStatusBadge'
+import { skuPath } from '../lib/skuPath'
 import { formatVnd } from '../lib/money'
 import { defaultSort, writeFilters } from '../lib/productFilters'
 import { NotFoundPage } from './NotFoundPage'
@@ -40,8 +42,10 @@ export function ProductPage() {
 }
 
 function ProductDetails({ product }: { product: Product }) {
-  // The API lists active SKUs cheapest first, so the first one is selected by default.
-  const [selectedSkuId, setSelectedSkuId] = useState(product.skus[0]?.id)
+  // The address names a SKU when the customer comes back from sign-in or from the cart. Otherwise, or when that SKU is
+  // gone, the first one is selected: the API lists active SKUs cheapest first.
+  const [searchParams] = useSearchParams()
+  const [selectedSkuId, setSelectedSkuId] = useState(searchParams.get('sku') ?? product.skus[0]?.id)
   const selectedSku = product.skus.find((sku) => sku.id === selectedSkuId) ?? product.skus[0]
   const specs = Object.entries(product.specs as Record<string, unknown>)
 
@@ -108,6 +112,8 @@ function ProductDetails({ product }: { product: Product }) {
             </dl>
           )}
           <p className="mt-1 text-sm text-muted">Mã: {selectedSku.skuCode}</p>
+          {/* The key resets the quantity and the result message when another SKU is selected. */}
+          <AddToCart key={selectedSku.id} skuId={selectedSku.id} productPath={skuPath(product.slug, selectedSku.id)} />
         </div>
       )}
 

@@ -1,6 +1,7 @@
-import { Link, useLocation } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import { useSignOut } from '../auth/authMutations'
-import { useCurrentUser } from '../auth/useCurrentUser'
+import { isCustomer, useCurrentUser } from '../auth/useCurrentUser'
+import { useCart } from '../cart/useCart'
 import { errorMessage } from '../lib/messages'
 import { withReturnTo } from '../lib/returnTo'
 
@@ -25,6 +26,7 @@ export function SiteHeader() {
 
         {currentUser.data ? (
           <div className="flex flex-wrap items-center gap-3">
+            {isCustomer(currentUser.data) && <CartLink className={linkClass} />}
             <span>Xin chào, {currentUser.data.fullName}</span>
             <button
               type="button"
@@ -55,5 +57,23 @@ export function SiteHeader() {
         )}
       </div>
     </header>
+  )
+}
+
+/** The number is how many SKUs the cart holds, not units; it is left out until the cart is known. */
+function CartLink({ className }: { className: string }) {
+  const cart = useCart()
+  const count = cart.data?.items.length ?? 0
+  return (
+    <NavLink to="/cart" className={className}>
+      Giỏ hàng
+      {count > 0 && (
+        <>
+          {' '}
+          <span aria-hidden="true">({count})</span>
+          <span className="sr-only">, {count} loại sản phẩm</span>
+        </>
+      )}
+    </NavLink>
   )
 }

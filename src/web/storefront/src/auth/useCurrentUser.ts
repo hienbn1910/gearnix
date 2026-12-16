@@ -7,6 +7,14 @@ export type CurrentUser = components['schemas']['MeResponse']
 export const currentUserKey = ['auth', 'me'] as const
 
 /**
+ * Only customers have a cart and orders (Workflow.md §3). The admin app shares the cookie (ADR 0004), so staff can be
+ * signed in here too. This decides what the page offers; the API is what refuses access.
+ */
+export function isCustomer(user: CurrentUser | null | undefined): user is CurrentUser {
+  return user?.role === 'Customer'
+}
+
+/**
  * Who is signed in, read from the API on app start and again when the tab regains focus.
  * `null` means nobody is signed in. Nothing is stored in the browser: the HttpOnly cookie is the
  * only source of truth (ADR 0004).
@@ -23,4 +31,10 @@ export function useCurrentUser() {
       }
     },
   })
+}
+
+/** The signed-in customer's id; `undefined` while loading, when nobody is signed in, and for staff. */
+export function useCustomerId(): string | undefined {
+  const { data: user } = useCurrentUser()
+  return isCustomer(user) ? user.id : undefined
 }
