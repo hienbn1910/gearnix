@@ -539,6 +539,10 @@ sẽ sai khi hai lần thử chồng lên nhau). Cổng thanh toán thật cũng
 **Endpoint cổng giả lập.** `/api/mock-gateway/...` **chỉ** tồn tại ở môi trường `Development` và `Demo`.
 Nó giả lập được: thành công, thất bại, webhook trùng (gửi hai lần) và webhook gửi trễ.
 Người gọi phải là chủ của payment: khách không thể thanh toán đơn của người khác, kể cả ở Demo.
+Khi bắt đầu thanh toán, module Payment đưa cho cổng id payment, id đơn, số tiền và id khách; cổng giữ trong bộ nhớ 24 giờ.
+Sau khi restart, cổng không còn biết payment đó và khách bắt đầu một payment mới.
+Mỗi payment chỉ có kết quả một lần: giả lập lần nữa → `409 invalid_status`. Webhook trùng có cùng `providerTransactionId`.
+Mỗi lần gửi được ký lại với thời điểm hiện tại.
 
 ### 7.10 Nghiệp vụ kho
 
@@ -639,9 +643,9 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | GET | `/orders` | Customer | Chỉ đơn của mình |
 | GET | `/orders/{id}` | Customer | Chỉ đơn của mình; nếu không → `404` |
 | POST | `/orders/{id}/cancel` | Customer | Đơn của mình, chỉ khi `PendingPayment`; trả chi tiết đơn |
-| POST | `/orders/{id}/payments` | Customer | Tạo payment giả lập; trả URL trang thanh toán |
+| POST | `/orders/{id}/payments` | Customer | Đơn của mình, đang `PendingPayment` và chưa quá hạn thanh toán, nếu không → `409 invalid_status`; mỗi lần gọi tạo một payment `Pending` mới; `201` kèm id payment và URL trang thanh toán; `503` ở môi trường không bật cổng |
 | POST | `/payments/webhook` | Anonymous + chữ ký | |
-| POST | `/mock-gateway/payments/{paymentId}/simulate` | Chỉ Development/Demo | `{ outcome, duplicate, delaySeconds }` |
+| POST | `/mock-gateway/payments/{paymentId}/simulate` | Customer; chỉ Development/Demo | `{ outcome, duplicate, delaySeconds }` (`delaySeconds` 0–300); chỉ payment của mình, nếu không → `404`; `202`; payment đã có kết quả → `409 invalid_status` |
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Xóa cache catalog |
 | GET/POST/PUT | `/admin/warehouses[...]` | Admin (GET: cả WarehouseStaff) | |
@@ -662,6 +666,7 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | Mã | Ý nghĩa |
 |---|---|
 | `200` / `201` | Thành công |
+| `202` | Đã nhận, sẽ xử lý sau (chỉ cổng giả lập) |
 | `400` | Dữ liệu không hợp lệ |
 | `401` | Chưa đăng nhập |
 | `403` | Sai vai trò (hoặc thiếu header CSRF, §11.5) |
@@ -863,7 +868,7 @@ Dự án giả định **chỉ có một instance API**. Bảng dưới liệt k
 | Chi tiết sản phẩm | Chọn SKU, giá, trạng thái hàng (request riêng), thêm vào giỏ (cộng vào số lượng đang có, tối đa 5) |
 | Giỏ hàng | Số lượng, giá hiện tại, cảnh báo tồn kho; dòng ngừng bán được đánh dấu và không tính vào tổng |
 | Thanh toán | Form giao hàng (Zod); đặt hàng kèm idempotency key; dùng lại key khi request không đổi; khóa nút gửi khi đang chờ; gửi mọi dòng còn bán, dòng hết hàng chỉ cảnh báo chứ không chặn; thành phố nhập tự do, có gợi ý các thành phố có kho; xử lý mọi mã lỗi `409` |
-| Trang thanh toán giả lập | Các nút: Thành công / Thất bại / Webhook trùng / Gửi trễ; sau đó polling trạng thái đơn |
+| Trang thanh toán giả lập | Các nút: Thành công / Thất bại / Webhook trùng / Gửi trễ (số giây, mặc định 10). Thất bại được báo ngay và cho thử lại; các nút khác polling trạng thái đơn: `Paid` thì về trang đơn hàng, sau 60 giây chưa có kết quả thì cho "Kiểm tra lại" |
 | Đơn của tôi, Chi tiết đơn | Trạng thái, đếm ngược theo `ExpiresAt` − `ServerNow` (không dùng đồng hồ của máy khách), nút hủy có bước xác nhận |
 | Đăng nhập / Đăng ký | |
 | Khung chat | **Điểm cộng B1** |
@@ -972,7 +977,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Task xong khi pull request (`Closes #14`) được merge. Commit cuối của chính pull request đó đánh dấu ở đây và trong
   `Workflow.md`, nên dấu tick vào `main` cùng lúc với code.
 
-**Giai đoạn hiện tại:** Tuần 4 — chưa bắt đầu (tiếp theo: W4-01)
+**Giai đoạn hiện tại:** Tuần 4 — đang làm (hiện tại: W4-01)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -1024,7 +1029,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 ### Tuần 4 — Thanh toán, hết hạn, tìm kiếm, hiệu năng
 
-- [ ] **W4-01** Bắt đầu thanh toán + cổng giả lập (chỉ Development/Demo, chỉ qua HTTP, gửi nền có thử lại,
+- [ ] **W4-01** (#81) Bắt đầu thanh toán + cổng giả lập (chỉ Development/Demo, chỉ qua HTTP, gửi nền có thử lại,
   kiểm tra quyền sở hữu) + trang thanh toán giả lập có polling trạng thái.
 - [ ] ⭐ **W4-02** Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
 - [ ] ⭐ **W4-03** Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
@@ -1162,6 +1167,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-15 | Khách hủy đơn (W3-05): trả chi tiết đơn; hủy lại đơn đã hủy là `409 invalid_status`, không phải thành công; đơn quá hạn vẫn hủy được tới khi job hết hạn xử lý (§8.6, §9); thêm hủy đơn vào danh sách thử lại khi deadlock (§11.3) | Chủ dự án |
 | 2026-12-15 | Task được đánh dấu bằng commit cuối của chính pull request của nó, thay vì một pull request riêng sau khi merge (§14, `CLAUDE.md` §6 và §14) | Chủ dự án |
 | 2026-12-16 | Thiết kế giỏ hàng và đơn hàng trên storefront (W3-07, §12.1): thêm vào giỏ là cộng vào số lượng đang có; dòng ngừng bán không được gửi, dòng hết hàng chỉ cảnh báo và vẫn gửi; dùng lại idempotency key khi request không đổi; gợi ý thành phố; hủy đơn có bước xác nhận | Chủ dự án |
+| 2026-12-16 | Thiết kế bắt đầu thanh toán và cổng giả lập (W4-01): cổng được đưa dữ liệu payment khi bắt đầu và giữ trong bộ nhớ 24 giờ; mỗi lần bắt đầu tạo một payment mới; từ chối đơn quá hạn; mỗi payment chỉ có kết quả một lần; `simulate` trả `202`; độ trễ 0–300 giây; mỗi lần gửi được ký lại (§7.9, §9); nội dung trang thanh toán (§12.1); giao bằng hai PR trong một issue (#81) | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở
