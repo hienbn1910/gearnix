@@ -522,14 +522,18 @@ giống cổng thanh toán thật — đây chính là lý do webhook phải ide
 
 **Xử lý webhook**
 
-1. Kiểm tra chữ ký bằng phép so sánh thời gian cố định (constant-time) và từ chối timestamp cũ hơn 5 phút
-   (chống gửi lại webhook cũ) → `401`, ghi log cảnh báo.
-2. Loại trùng theo `ProviderTransactionId` (duy nhất). Nếu đã xử lý rồi → `200`, không làm gì thêm.
-3. Tìm payment theo `paymentId`. Payment phải tồn tại và thuộc về `orderId`; nếu không → `400`, ghi log cảnh báo.
-   Ghi `ProviderTransactionId` vào payment đó.
+1. Kiểm tra chữ ký trên đúng các byte nhận được bằng phép so sánh thời gian cố định (constant-time) và từ chối timestamp lệch
+   quá 5 phút so với hiện tại, cũ hơn hay ở tương lai (chống gửi lại webhook cũ) → `401`, luôn cùng một câu trả lời; lý do ghi
+   log cảnh báo. Chữ ký đúng nhưng nội dung không phải webhook hợp lệ → `400`.
+2. Tìm payment theo `paymentId`. Payment phải tồn tại và thuộc về `orderId`; nếu không → `400`, ghi log cảnh báo.
+3. Trong một transaction, ghi kết quả vào payment bằng cập nhật có điều kiện trên `Pending`, đồng thời ghi
+   `ProviderTransactionId`. Nếu không sửa được dòng nào thì payment đã có kết quả: cùng `ProviderTransactionId` là webhook
+   trùng → `200`, không làm gì thêm; khác → `400`, ghi log cảnh báo.
 4. Số tiền phải bằng tổng đơn. Nếu không → payment `Failed`, ghi log cảnh báo.
-5. `Succeeded` và đơn vẫn `PendingPayment` → đơn `Paid`, reservation `Committed`.
-6. `Succeeded` nhưng đơn đã `Expired` hoặc `Cancelled` → payment `RefundRequired`, rồi hoàn tiền giả lập → `Refunded`.
+5. `Succeeded` và đơn vẫn `PendingPayment` → đơn `Paid`, reservation `Committed`, trong cùng transaction. Áp dụng cả khi đã quá
+   hạn nhưng job hết hạn chưa xử lý đơn: hàng vẫn đang được giữ.
+6. `Succeeded` nhưng đơn không còn `PendingPayment` (`Expired`, `Cancelled`, hoặc đã được payment khác thanh toán) → payment
+   `RefundRequired`, ghi log cảnh báo; đơn và kho không đổi. Sau đó hoàn tiền giả lập → `Refunded` (W4-03).
 7. `Failed` → payment `Failed`. Đơn vẫn `PendingPayment` đến khi hết hạn, và khách có thể thử lại.
 
 Khách thử lại sau khi thanh toán thất bại sẽ tạo một dòng payment mới, nên một đơn có thể có nhiều payment.
@@ -644,7 +648,7 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | GET | `/orders/{id}` | Customer | Chỉ đơn của mình; nếu không → `404` |
 | POST | `/orders/{id}/cancel` | Customer | Đơn của mình, chỉ khi `PendingPayment`; trả chi tiết đơn |
 | POST | `/orders/{id}/payments` | Customer | Đơn của mình, đang `PendingPayment` và chưa quá hạn thanh toán, nếu không → `409 invalid_status`; mỗi lần gọi tạo một payment `Pending` mới; `201` kèm id payment và URL trang thanh toán; `503` ở môi trường không bật cổng |
-| POST | `/payments/webhook` | Anonymous + chữ ký | |
+| POST | `/payments/webhook` | Anonymous + chữ ký | Cổng thanh toán gọi (§7.9); không cần header CSRF; body tối đa 16 KB, quá → `413`; `200` không có body, kể cả khi trùng |
 | POST | `/mock-gateway/payments/{paymentId}/simulate` | Customer; chỉ Development/Demo | `{ outcome, duplicate, delaySeconds }` (`delaySeconds` 0–300); chỉ payment của mình, nếu không → `404`; `202`; payment đã có kết quả → `409 invalid_status` |
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Xóa cache catalog |
@@ -781,7 +785,7 @@ stock item), `cart_full` (409, thêm SKU mới vào giỏ đã có 20 dòng).
 | Job hết hạn bị lỗi hoặc server khởi động lại | Mọi trạng thái nằm trong database; lần chạy sau tiếp tục |
 | Tắt ứng dụng khi job đang chạy | Tôn trọng `CancellationToken`; mỗi đơn một transaction |
 | Database không truy cập được | `/api/health/ready` báo lỗi; API trả `503` dạng ProblemDetails; ứng dụng vẫn khởi động được (không làm việc với database lúc khởi động, trừ việc Data Protection thử nạp khóa và chỉ ghi log lỗi, ADR 0004) |
-| Deadlock hoặc lỗi serialization (`40P01`, `40001`) | Chạy lại toàn bộ transaction tối đa 3 lần, chờ một khoảng ngắn ngẫu nhiên (đặt hàng, hủy đơn, xuất kho, hết hạn) |
+| Deadlock hoặc lỗi serialization (`40P01`, `40001`) | Chạy lại toàn bộ transaction tối đa 3 lần, chờ một khoảng ngắn ngẫu nhiên (đặt hàng, hủy đơn, webhook thanh toán, xuất kho, hết hạn) |
 | Đầy ổ cứng | Ngăn bằng xoay vòng log và giới hạn thời gian giữ backup (§11.6) |
 | Deploy lỗi | Deploy lại image tag của phiên bản trước (§11.6) |
 
@@ -815,7 +819,7 @@ stock item), `cart_full` (409, thêm SKU mới vào giỏ đã có 20 dòng).
 | Identity | Mật khẩu ≥ 8 ký tự; khóa tài khoản 15 phút sau 5 lần đăng nhập sai; thông báo lỗi luôn là "email hoặc mật khẩu không đúng" |
 | Reverse proxy | Middleware Forwarded Headers, chỉ tin container Caddy, để dùng đúng IP thật của khách (cho rate limiting và log) và đúng giao thức HTTPS. Nếu không, mọi người dùng chung IP của Caddy và chung một giới hạn tần suất. |
 | Security headers (cấu hình ở Caddy) | HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, một Content-Security-Policy cơ bản |
-| Webhook | Chữ ký + timestamp + so sánh thời gian cố định (§7.9) |
+| Webhook | Chữ ký + timestamp + so sánh thời gian cố định (§7.9); khóa bắt buộc ở mọi môi trường, để không bao giờ so với khóa rỗng |
 | Secret | user-secrets khi dev; trên VPS dùng biến môi trường từ file `.env` (quyền 600, không đưa vào git) |
 | Thư viện phụ thuộc | CI chạy `dotnet list package --vulnerable` và `npm audit --audit-level=high`; bật Dependabot |
 | Demo công khai | Bật rate limit; đặt giới hạn chi tiêu ở nhà cung cấp AI (điểm cộng B1) |
@@ -977,7 +981,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Task xong khi pull request (`Closes #14`) được merge. Commit cuối của chính pull request đó đánh dấu ở đây và trong
   `Workflow.md`, nên dấu tick vào `main` cùng lúc với code.
 
-**Giai đoạn hiện tại:** Tuần 4 — đang làm (tiếp theo: W4-02)
+**Giai đoạn hiện tại:** Tuần 4 — đang làm (hiện tại: W4-02)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -1031,7 +1035,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 - [x] **W4-01** (#81) Bắt đầu thanh toán + cổng giả lập (chỉ Development/Demo, chỉ qua HTTP, gửi nền có thử lại,
   kiểm tra quyền sở hữu) + trang thanh toán giả lập có polling trạng thái.
-- [ ] ⭐ **W4-02** Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
+- [ ] ⭐ **W4-02** (#84) Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
 - [ ] ⭐ **W4-03** Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
 - [ ] **W4-04** Xuất kho và hoàn tất đơn (WarehouseStaff); test C5.
 - [ ] **W4-05** Tìm kiếm tiếng Việt: chuẩn hóa, trigram index, bộ lọc.
@@ -1168,6 +1172,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-15 | Task được đánh dấu bằng commit cuối của chính pull request của nó, thay vì một pull request riêng sau khi merge (§14, `CLAUDE.md` §6 và §14) | Chủ dự án |
 | 2026-12-16 | Thiết kế giỏ hàng và đơn hàng trên storefront (W3-07, §12.1): thêm vào giỏ là cộng vào số lượng đang có; dòng ngừng bán không được gửi, dòng hết hàng chỉ cảnh báo và vẫn gửi; dùng lại idempotency key khi request không đổi; gợi ý thành phố; hủy đơn có bước xác nhận | Chủ dự án |
 | 2026-12-16 | Thiết kế bắt đầu thanh toán và cổng giả lập (W4-01): cổng được đưa dữ liệu payment khi bắt đầu và giữ trong bộ nhớ 24 giờ; mỗi lần bắt đầu tạo một payment mới; từ chối đơn quá hạn; mỗi payment chỉ có kết quả một lần; `simulate` trả `202`; độ trễ 0–300 giây; mỗi lần gửi được ký lại (§7.9, §9); nội dung trang thanh toán (§12.1); giao bằng hai PR trong một issue (#81) | Chủ dự án |
+| 2026-12-16 | Thiết kế webhook thanh toán (W4-02): payment nhận kết quả bằng một cập nhật có điều kiện, cũng là cách phát hiện webhook trùng; payment thứ hai thành công cho đơn đã thanh toán → `RefundRequired`; đơn quá hạn nhưng còn `PendingPayment` vẫn được nhận; payment đã có kết quả mà `ProviderTransactionId` khác → `400`; timestamp ở tương lai cũng bị giới hạn; khóa webhook bắt buộc ở mọi môi trường; thêm webhook thanh toán vào danh sách chạy lại khi deadlock (§7.9, §9, §11.3, §11.5) (#84) | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở
