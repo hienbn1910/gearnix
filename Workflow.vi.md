@@ -982,7 +982,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Task xong khi pull request (`Closes #14`) được merge. Commit cuối của chính pull request đó đánh dấu ở đây và trong
   `Workflow.md`, nên dấu tick vào `main` cùng lúc với code.
 
-**Giai đoạn hiện tại:** Tuần 4 — đang làm (hiện tại: W4-02)
+**Giai đoạn hiện tại:** Tuần 4 — đang làm (tiếp theo: W4-03)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -1036,7 +1036,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 
 - [x] **W4-01** (#81) Bắt đầu thanh toán + cổng giả lập (chỉ Development/Demo, chỉ qua HTTP, gửi nền có thử lại,
   kiểm tra quyền sở hữu) + trang thanh toán giả lập có polling trạng thái.
-- [ ] ⭐ **W4-02** (#84) Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
+- [x] ⭐ **W4-02** (#84) Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
 - [ ] ⭐ **W4-03** Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
 - [ ] **W4-04** Xuất kho và hoàn tất đơn (WarehouseStaff); test C5.
 - [ ] **W4-05** Tìm kiếm tiếng Việt: chuẩn hóa, trigram index, bộ lọc.
