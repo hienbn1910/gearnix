@@ -9,9 +9,9 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Gearnix.Api.IntegrationTests.Inventory;
 
 /// <summary>
-/// Calls <see cref="IInventoryService"/> the way another module will (checkout, cancellation, expiry, shipment): in a
+/// Calls <see cref="IInventoryService"/> the way another module does (checkout, cancellation, expiry, shipment): in a
 /// DI scope of its own, inside a transaction it opens itself, because the service that opens a transaction owns it
-/// (Workflow.md §5.3). The reservation operations have no endpoint, so this is their seam (issue #63).
+/// (Workflow.md §5.3). The reservation operations have no endpoint of their own, so this is their seam (issue #63).
 /// </summary>
 internal static class InventoryCaller
 {

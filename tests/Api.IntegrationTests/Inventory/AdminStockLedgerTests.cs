@@ -5,6 +5,8 @@ using Gearnix.Api.IntegrationTests.Identity;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.Modules.Inventory.Seeding;
 
+using static Gearnix.Api.IntegrationTests.Identity.AccountsApi;
+
 namespace Gearnix.Api.IntegrationTests.Inventory;
 
 /// <summary>
@@ -172,18 +174,4 @@ public sealed class AdminStockLedgerTests(PostgresFixture postgres)
 
         return (skus[0], warehouseId);
     }
-
-    /// <summary>A real account, registered through the API; returns its user id.</summary>
-    private static async Task<Guid> RegisterAccountAsync(GearnixApiFactory factory, string fullName)
-    {
-        using var client = factory.CreateApiClient();
-        var response = await client.PostAsJsonAsync("/api/auth/register",
-            new { email = AuthEndpointsTests.UniqueEmail(), password = "correct horse battery", fullName },
-            InventoryApi.Token);
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var account = await response.Content.ReadFromJsonAsync<AccountBody>(InventoryApi.Token);
-        return account?.Id ?? throw new InvalidOperationException("Empty account body.");
-    }
-
-    private sealed record AccountBody(Guid Id, string FullName);
 }

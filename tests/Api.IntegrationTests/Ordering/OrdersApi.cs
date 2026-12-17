@@ -104,7 +104,7 @@ internal static class OrdersApi
         UpdateOrderAsync(connectionString, orderId, "expires_at = created_at - interval '1 second'");
 
     /// <summary>
-    /// Sets the status directly, for statuses no endpoint can reach yet (shipment W4-04).
+    /// Sets the status directly, for tests about a status and not about how an order got there.
     /// The order's reservations are not touched.
     /// </summary>
     public static Task SetStatusAsync(string connectionString, Guid orderId, string status) =>

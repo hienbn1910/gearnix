@@ -104,14 +104,14 @@ public sealed class RefundPaymentsTests(PostgresFixture postgres)
         var first = await NewDueRefundAsync(factory, customer, "T-1");
         _clock.Advance(TimeSpan.FromSeconds(1));
         var second = await NewDueRefundAsync(factory, customer, "T-2");
-        await FailingUpdates.StartAsync(database, "payments", "OLD.provider_transaction_id = 'T-1'");
+        await FailingWrites.StartAsync(database, "payments", "OLD.provider_transaction_id = 'T-1'");
 
         await RefundDueAsync(factory);
 
         Assert.Equal(["RefundRequired"], await ReadPaymentStatusesAsync(database, first));
         Assert.Equal(["Refunded"], await ReadPaymentStatusesAsync(database, second));
 
-        await FailingUpdates.StopAsync(database);
+        await FailingWrites.StopAsync(database);
         await RefundDueAsync(factory);
 
         Assert.Equal(["Refunded"], await ReadPaymentStatusesAsync(database, first));

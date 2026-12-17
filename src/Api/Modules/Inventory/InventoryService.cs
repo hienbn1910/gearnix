@@ -9,6 +9,7 @@ namespace Gearnix.Api.Modules.Inventory;
 public sealed class InventoryService(
     StockRepository stock,
     ReservationRepository reservations,
+    WarehouseRepository warehouses,
     TimeProvider timeProvider,
     ILogger<InventoryService> logger) : IInventoryService
 {
@@ -102,7 +103,8 @@ public sealed class InventoryService(
                 units.SkuId, units.WarehouseId, units.Quantity, now, cancellationToken)
                 ?? throw ReservedBelowReservation(units);
 
-            // Every OnHand change writes a ledger row in the same transaction (CLAUDE.md invariant 3).
+            // Every OnHand change writes a ledger row in the same transaction (CLAUDE.md invariant 3). Its time is taken
+            // after the update locked the stock item, so ledger order matches OnHandAfter order (as for goods receipts).
             stock.AddMovement(new StockMovement
             {
                 Id = Guid.CreateVersion7(),
@@ -114,7 +116,7 @@ public sealed class InventoryService(
                 ReferenceType = StockMovement.OrderReference,
                 ReferenceId = orderId,
                 CreatedBy = actorId,
-                CreatedAt = now,
+                CreatedAt = UtcClock.UtcNow(timeProvider),
             });
         }
 
@@ -141,6 +143,12 @@ public sealed class InventoryService(
     public Task<IReadOnlyList<CandidateWarehouse>> GetCandidateWarehousesAsync(
         IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
         stock.GetWarehousesHoldingEverySkuAsync(skuIds, cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetWarehouseCodesAsync(
+        IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken) =>
+        warehouseIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await warehouses.GetCodesByIdsAsync(warehouseIds, cancellationToken);
 
     public async Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
         StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken)

@@ -1,4 +1,5 @@
 using Gearnix.Api.Common.Errors;
+using Gearnix.Api.Common.Paging;
 using Gearnix.Api.Common.Time;
 using Gearnix.Api.Modules.Inventory;
 using Gearnix.Api.Modules.Ordering.Dtos;
@@ -39,4 +40,16 @@ public sealed class OrderingService(
         await inventory.CommitAsync(orderId, cancellationToken);
         return true;
     }
+
+    public async Task<PagedResponse<OrderView>> GetOrdersAsync(
+        OrderStatus status, PageRequest page, CancellationToken cancellationToken)
+    {
+        var waitsForStaff = status is OrderStatus.Paid or OrderStatus.Shipped;
+        var (items, totalCount) = await orders.ListPageAsync(
+            status, oldestFirst: waitsForStaff, page.Page, page.PageSize, cancellationToken);
+        return new PagedResponse<OrderView>(items, page.Page, page.PageSize, totalCount);
+    }
+
+    public async Task<Result<OrderDetailView>> GetOrderAsync(Guid orderId, CancellationToken cancellationToken) =>
+        await orders.FindDetailAsync(orderId, cancellationToken) is { } order ? order : OrderingErrors.NotFound;
 }

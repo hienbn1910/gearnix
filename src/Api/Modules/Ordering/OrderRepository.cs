@@ -55,6 +55,27 @@ public sealed class OrderRepository(AppDbContext dbContext)
     }
 
     /// <summary>
+    /// One page of all customers' orders in this status, by creation time; the (status, created_at) index serves both
+    /// directions. The id breaks ties, as in <see cref="ListOwnPageAsync"/>. For staff only.
+    /// </summary>
+    public async Task<(IReadOnlyList<OrderView> Items, int TotalCount)> ListPageAsync(
+        OrderStatus status, bool oldestFirst, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = dbContext.Orders.AsNoTracking().Where(o => o.Status == status);
+        var totalCount = await query.CountAsync(cancellationToken);
+        var sorted = oldestFirst
+            ? query.OrderBy(o => o.CreatedAt).ThenBy(o => o.Id)
+            : query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id);
+        var items = await sorted
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(o => new OrderView(o.Id, o.OrderNumber, o.Status, o.CustomerId, o.WarehouseId,
+                dbContext.OrderLines.Count(l => l.OrderId == o.Id), o.Total, o.CreatedAt))
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
+    }
+
+    /// <summary>
     /// The order with this id if it belongs to <paramref name="customerId"/>, else <c>null</c>: ownership is part of the
     /// query, so another customer's order is never loaded. One SQL statement, lines included; <c>ServerNow</c> is left
     /// for the caller to set.
@@ -70,6 +91,27 @@ public sealed class OrderRepository(AppDbContext dbContext)
                     .OrderBy(l => l.ProductNameSnapshot)
                     .ThenBy(l => l.VariantNameSnapshot)
                     .ThenBy(l => l.SkuCodeSnapshot) // two lines may share both names; codes differ
+                    .Select(l => new OrderLineResponse(l.SkuId, l.SkuCodeSnapshot, l.ProductNameSnapshot,
+                        l.VariantNameSnapshot, l.UnitPrice, l.Quantity, l.LineTotal))
+                    .ToList()))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>
+    /// The order with this id, whoever owns it, or <c>null</c>: for staff only. One SQL statement, lines included, in the
+    /// order of <see cref="FindOwnDetailAsync"/>.
+    /// </summary>
+    public Task<OrderDetailView?> FindDetailAsync(Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Orders.AsNoTracking()
+            .Where(o => o.Id == orderId)
+            .Select(o => new OrderDetailView(
+                o.Id, o.OrderNumber, o.Status, o.CustomerId, o.WarehouseId, o.Subtotal, o.Total,
+                o.ShippingName, o.ShippingPhone, o.ShippingAddress, o.ShippingCity,
+                o.CreatedAt, o.ExpiresAt, o.PaidAt, o.ShippedAt, o.CompletedAt, o.CancelledAt, o.ExpiredAt,
+                dbContext.OrderLines
+                    .Where(l => l.OrderId == o.Id)
+                    .OrderBy(l => l.ProductNameSnapshot)
+                    .ThenBy(l => l.VariantNameSnapshot)
+                    .ThenBy(l => l.SkuCodeSnapshot)
                     .Select(l => new OrderLineResponse(l.SkuId, l.SkuCodeSnapshot, l.ProductNameSnapshot,
                         l.VariantNameSnapshot, l.UnitPrice, l.Quantity, l.LineTotal))
                     .ToList()))
@@ -141,6 +183,35 @@ public sealed class OrderRepository(AppDbContext dbContext)
                     .SetProperty(o => o.ExpiredAt, now)
                     .SetProperty(o => o.UpdatedAt, now),
                 cancellationToken) == 1;
+
+    /// <summary>
+    /// Marks the order shipped if it is <see cref="OrderStatus.Paid"/>; returns whether it did. One conditional UPDATE, like
+    /// <see cref="TryMarkPaidAsync"/>: of several staff members shipping the same order exactly one succeeds.
+    /// </summary>
+    public async Task<bool> TryShipAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.Paid)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(o => o.Status, OrderStatus.Shipped)
+                    .SetProperty(o => o.ShippedAt, now)
+                    .SetProperty(o => o.UpdatedAt, now),
+                cancellationToken) == 1;
+
+    /// <summary>Marks the order completed if it is <see cref="OrderStatus.Shipped"/>; returns whether it did.</summary>
+    public async Task<bool> TryCompleteAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.Shipped)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(o => o.Status, OrderStatus.Completed)
+                    .SetProperty(o => o.CompletedAt, now)
+                    .SetProperty(o => o.UpdatedAt, now),
+                cancellationToken) == 1;
+
+    /// <summary>Whether the order exists, whoever owns it: for staff only.</summary>
+    public Task<bool> ExistsAsync(Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Orders.AnyAsync(o => o.Id == orderId, cancellationToken);
 
     /// <summary>Whether the order exists and belongs to the customer, whatever its status.</summary>
     public Task<bool> OwnsAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken) =>

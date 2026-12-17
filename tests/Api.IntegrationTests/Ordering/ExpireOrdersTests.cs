@@ -86,9 +86,9 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
 
         _clock.Advance(TimeSpan.FromMinutes(16));
 
-        await FailingUpdates.StartAsync(database, "orders", "true");
+        await FailingWrites.StartAsync(database, "orders", "true");
         Assert.Equal(0, await ExpireOverdueAsync(factory)); // a whole batch fails, and the run still ends
-        await FailingUpdates.StopAsync(database);
+        await FailingWrites.StopAsync(database);
 
         Assert.Equal(orders, await ExpireOverdueAsync(factory));
         Assert.Equal((orders, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));
@@ -104,7 +104,7 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
         var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
         var broken = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
         var healthy = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
-        await FailingUpdates.StartAsync(database, "orders", $"OLD.id = '{broken.Id}'");
+        await FailingWrites.StartAsync(database, "orders", $"OLD.id = '{broken.Id}'");
         _clock.Advance(TimeSpan.FromMinutes(16));
 
         Assert.Equal(1, await ExpireOverdueAsync(factory));
@@ -113,7 +113,7 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
         Assert.Equal("Expired", (await GetOrderAsync(customer, healthy.Id)).Status);
         Assert.Equal((10, 1), await InventoryApi.StockOfAsync(admin, warehouse, sku));
 
-        await FailingUpdates.StopAsync(database);
+        await FailingWrites.StopAsync(database);
 
         Assert.Equal(1, await ExpireOverdueAsync(factory));
         Assert.Equal((10, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));
@@ -135,7 +135,7 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
         }
 
         _clock.Advance(TimeSpan.FromMinutes(16));
-        await FailingUpdates.StartAsync(database, "orders", $"OLD.id = '{orders[1]}'", "57P01"); // server shutting down
+        await FailingWrites.StartAsync(database, "orders", $"OLD.id = '{orders[1]}'", "57P01"); // server shutting down
 
         await Assert.ThrowsAnyAsync<Exception>(() => ExpireOverdueAsync(factory));
 
@@ -143,7 +143,7 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
         Assert.Equal("PendingPayment", (await GetOrderAsync(customer, orders[2])).Status); // not even tried
         Assert.Equal((10, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
 
-        await FailingUpdates.StopAsync(database);
+        await FailingWrites.StopAsync(database);
 
         Assert.Equal(2, await ExpireOverdueAsync(factory));
         Assert.Equal((10, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));

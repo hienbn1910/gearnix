@@ -142,8 +142,8 @@ without any cross-site configuration. In development, the Vite dev-server proxy 
 |---|---|---|
 | **Identity** | Users, roles, sign-in | `ICurrentUser` (id, role); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
 | **Catalog** | Categories, products, SKUs, prices, search | `ICatalogService`: `GetSkusForCheckoutAsync(ids)` (W3-01, also used by checkout), `GetSkuSummariesAsync(ids)` (W2-05) |
-| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetCandidateWarehousesAsync` (W3-03), `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
-| **Ordering** | Carts, orders, order lines, order status machine | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
+| **Inventory** | Warehouses, stock items, stock ledger, reservations | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetCandidateWarehousesAsync` (W3-03), `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05), `GetWarehouseCodesAsync(ids)` (W4-04) |
+| **Ordering** | Carts, orders, order lines, order status machine | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync`, `GetOrdersAsync`, `GetOrderAsync` (W4-04, staff views) |
 | **Payment** | Payments, webhook handling, mock gateway | — |
 
 ### 5.3 Dependency rules
@@ -153,13 +153,13 @@ Ordering ──► Catalog     (prices, SKU data)
 Ordering ──► Inventory   (reserve / release / ship)
 Payment  ──► Ordering    (mark order paid)
 Catalog  ──► Inventory   (stock status for the product page, W2-06)
-Composition ─► Inventory, Catalog, Identity   (read-only admin views, ADR 0011)
+Composition ─► Ordering, Inventory, Catalog, Identity   (read-only admin views, ADR 0011)
 Inventory ─► Catalog     (database foreign key only: stock items reference SKUs; never a service call, ADR 0010)
 ```
 
 - **No cycles.** Inventory never depends on Ordering; it stores only a reference (`ReferenceType`, `ReferenceId`).
 - **Composition** (`src/Api/Composition/`, ADR 0011) builds read-only views that need several modules' data, such as the
-  stock overview and the stock ledger. It calls only module service interfaces, fetches extra fields once per page, and
+  stock overview, the stock ledger and the staff's order screens. It calls only module service interfaces, fetches extra fields once per page, and
   has no transaction, no `DbContext` and no business rules. No module calls it.
 - Modules call each other only through the public service interfaces above (`Rule.md` §2).
 - **Transactions may span modules.** Because all modules share one `AppDbContext`, a service can open a transaction
@@ -621,7 +621,13 @@ Validate the lines → transaction { for each line: upsert the stock item, `OnHa
 ### 8.5 Shipment — `POST /api/admin/orders/{id}/ship`
 
 Transaction { conditional status update `Paid → Shipped` → for each reservation: `OnHand -= q`, `Reserved -= q`,
-insert a `Shipment` movement, set the reservation to `Shipped` } → `200`.
+insert a `Shipment` movement, set the reservation to `Shipped` } → `200`. A movement's time is taken after its stock item
+is locked, as for receipts and adjustments, so the ledger in time order matches `OnHandAfter`. When the update changes no
+row, nothing ships: unknown order → `404`; any other status, including already `Shipped` → `409 invalid_status`. A `Paid`
+order without committed reservations is broken data: everything rolls back and the request fails with `500`.
+
+**Completion** (`POST /api/admin/orders/{id}/complete`) is one conditional update `Shipped → Completed`, with the same errors
+and no stock effect.
 
 ### 8.6 Customer cancellation — `POST /api/orders/{id}/cancel`
 
@@ -665,9 +671,10 @@ category tree is small, created by hand and needed whole for the storefront menu
 | POST | `/admin/stock/receipts` | WarehouseStaff, Admin | |
 | POST | `/admin/stock/adjustments` | Admin | Reason required |
 | GET | `/admin/stock/movements` | WarehouseStaff, Admin | Stock ledger of one stock item (`skuId` and `warehouseId` required), newest first; keyset pagination (`cursor`) |
-| GET | `/admin/orders` | WarehouseStaff, Admin | Filter by status |
-| POST | `/admin/orders/{id}/ship` | WarehouseStaff | `Paid` only; not Admin (separation of duties, §3) |
-| POST | `/admin/orders/{id}/complete` | WarehouseStaff | `Shipped` only; not Admin (§3) |
+| GET | `/admin/orders` | WarehouseStaff, Admin | `status` required; page-based; `Paid` and `Shipped` (waiting for staff) oldest first, other statuses newest first; with customer name and warehouse code (ADR 0011) |
+| GET | `/admin/orders/{id}` | WarehouseStaff, Admin | Order lines, shipping details, warehouse and the time of each status change (ADR 0011) |
+| POST | `/admin/orders/{id}/ship` | WarehouseStaff | `Paid` only; not Admin (separation of duties, §3); returns `{ id, status, updatedAt }` |
+| POST | `/admin/orders/{id}/complete` | WarehouseStaff | `Shipped` only; not Admin (§3); returns `{ id, status, updatedAt }` |
 | GET | `/health/live` | Anonymous | Full path `/api/health/live`. Process is running (Docker healthcheck); never touches the database |
 | GET | `/health/ready` | Anonymous | Full path `/api/health/ready`. Database is reachable: `200`, otherwise `503`; 3-second check timeout (uptime monitor, deploy check) |
 | POST | `/assistant/chat` | Customer | **Bonus B1**; rate limited; behind a feature flag |
@@ -897,7 +904,7 @@ Every state-changing request sends the `X-CSRF: 1` header, set once in the share
 | Goods receipt form | WarehouseStaff, Admin |
 | Stock adjustment form | Admin |
 | Stock ledger (per SKU/warehouse) | WarehouseStaff, Admin |
-| Orders list with Ship / Complete actions | WarehouseStaff, Admin |
+| Orders list by status, opening on `Paid`; order page with lines, shipping details and links to the stock ledger; Ship / Complete actions for WarehouseStaff only | WarehouseStaff, Admin |
 
 Pages are shown by role: Warehouse staff see Stock and Goods receipt and land on the stock overview; Admins see every page and land on Products. A page outside the user's role shows an access message (the API still checks every request).
 
@@ -942,7 +949,7 @@ do not pay for password hashing. A few tests use the real cookie sign-in to cove
 | **C2** | 50 parallel checkouts with the same `Idempotency-Key` | Exactly 1 order |
 | **C3** | The same successful webhook sent 10 times in parallel | 1 payment applied; order becomes `Paid` once |
 | **C4** | The expiry job and a successful webhook race on the same order | Exactly one of `Paid` / `Expired`; stock consistent; a late payment → `RefundRequired` |
-| **C5** | Random mix of receipts, adjustments, checkouts, cancellations and shipments | For every stock item: `SUM(QuantityDelta) == OnHand` and `0 <= Reserved <= OnHand` |
+| **C5** | Random mix of receipts, adjustments, checkouts, payments, cancellations, shipments and completions | For every stock item: `SUM(QuantityDelta) == OnHand` and `0 <= Reserved <= OnHand` |
 
 C1 uses 200 requests so that it stays CI-friendly; the 1,000-user version runs in k6 (`L2-flash-buy.js`).
 
@@ -1045,7 +1052,7 @@ Every task follows the full process in `Rule.md` §1.
   ownership check) + mock payment page with status polling.
 - [x] ⭐ **W4-02** (#84) Payment webhook: timestamped signature, deduplication, amount check, mark paid; test C3.
 - [x] ⭐ **W4-03** (#86) Reservation expiry background job; late payment → `RefundRequired` → `Refunded`; test C4.
-- [ ] **W4-04** Shipment and completion (WarehouseStaff); test C5.
+- [ ] **W4-04** (#88) Shipment and completion (WarehouseStaff), with the staff's order list and order page; test C5.
 - [ ] **W4-05** Vietnamese search: normalization, trigram index, filters.
 - [ ] **W4-06** Catalog caching (including the stock-status endpoint, ≤ 10 s) and rate-limiting policies.
 - [ ] **W4-07** `LoadTest` environment with 1,000 load-test accounts; k6 scripts L1 and L2 run from a separate machine;
@@ -1180,6 +1187,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-16 | Start payment and mock gateway design (W4-01): the gateway is given the payment's data when it starts and keeps it in memory for 24 hours; every start creates a new payment; overdue orders are refused; a payment is settled once; `simulate` answers `202`; delay 0–300 seconds; each delivery attempt is signed again (§7.9, §9); what the payment page shows (§12.1); delivered as two PRs under one issue (#81) | Project owner |
 | 2026-12-16 | Payment webhook design (W4-02): the payment is settled by one conditional update that also detects duplicates; a second successful payment for a paid order → `RefundRequired`; an overdue order still `PendingPayment` is accepted; a settled payment with a different `ProviderTransactionId` → `400`; timestamps ahead of now are limited too; the webhook secret is required in every environment; payment webhook added to the deadlock-retry list (§7.9, §9, §11.3, §11.5) (#84) | Project owner |
 | 2026-12-17 | Expiry and refund design (W4-03): one expiry run handles every overdue order, in batches of 100, each tried once; configurable interval `Ordering:ExpiryIntervalSeconds`; a second background job refunds `RefundRequired` payments, gateway call first and outside any transaction, only where the mock gateway exists (§7.8, §7.9, §8.3) (#86) | Project owner |
+| 2026-12-17 | Shipment design (W4-04): the staff's order list and page are part of W4-04; new endpoint `GET /admin/orders/{id}`; the list requires a status, orders waiting for staff come oldest first; Composition may call Ordering; a shipment's ledger time is taken after the stock item is locked; delivered as two PRs under one issue (§5.2, §5.3, §8.5, §9, §12.2, §13.3) (#88) | Project owner |
 ---
 
 ## 20. Open questions
