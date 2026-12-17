@@ -1,5 +1,6 @@
 using FluentValidation;
 
+using Gearnix.Api.Common.Hosting;
 using Gearnix.Api.Common.Security;
 
 using Microsoft.AspNetCore.Authentication;
@@ -9,6 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace Gearnix.Api.IntegrationTests.Infrastructure;
 
@@ -16,12 +18,15 @@ namespace Gearnix.Api.IntegrationTests.Infrastructure;
 /// Runs the API in memory against the given database connection string, in the Test environment unless another
 /// environment is given. Extra settings override every other configuration source;
 /// <paramref name="configureServices"/> replaces services at the system boundary (the clock, outgoing HTTP).
+/// The periodic jobs (expiry, refunds) act on the whole database, which most tests share, so they do not run unless
+/// <paramref name="runPeriodicJobs"/> is set; a test that sets it uses a database of its own.
 /// </summary>
 public sealed class GearnixApiFactory(
     string? connectionString,
     string environment = "Test",
     IReadOnlyDictionary<string, string?>? settings = null,
-    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
+    Action<IServiceCollection>? configureServices = null,
+    bool runPeriodicJobs = false) : WebApplicationFactory<Program>
 {
     private const string TestOrCookieScheme = "TestOrCookie";
 
@@ -67,9 +72,20 @@ public sealed class GearnixApiFactory(
                         : IdentityConstants.ApplicationScheme);
             services.PostConfigure<AuthenticationOptions>(options => options.DefaultScheme = TestOrCookieScheme);
 
+            if (!runPeriodicJobs)
+            {
+                foreach (var job in services.Where(IsPeriodicJob).ToList())
+                {
+                    services.Remove(job);
+                }
+            }
+
             configureServices?.Invoke(services);
         });
     }
+
+    private static bool IsPeriodicJob(ServiceDescriptor service) =>
+        service.ServiceType == typeof(IHostedService) && service.ImplementationType?.IsAssignableTo(typeof(PeriodicJob)) == true;
 
     /// <summary>
     /// A client that behaves like the frontend: it sends the CSRF header on every request (Workflow.md §11.5).

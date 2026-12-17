@@ -9,7 +9,7 @@ namespace Gearnix.Api.Modules.Payment.MockGateway;
 /// <summary>
 /// The simulated payment provider (GLOSSARY.md: Mock gateway), Development and Demo only. It behaves like an external
 /// system (Workflow.md §5.3): it knows only what it is told when a payment starts, never reads the database, and reports
-/// results only through the webhook. Everything is in memory, so a restart forgets it (accepted, Workflow.md §11.7).
+/// payment results only through the webhook. Everything is in memory, so a restart forgets it (accepted, Workflow.md §11.7).
 /// </summary>
 public sealed class MockPaymentGateway(Channel<QueuedWebhook> queue, TimeProvider timeProvider) : IPaymentGateway
 {
@@ -34,6 +34,10 @@ public sealed class MockPaymentGateway(Channel<QueuedWebhook> queue, TimeProvide
         // The page is part of the storefront; it reads the amount from the order, hence the order id.
         return $"/mock-payment/{payment.PaymentId}?orderId={payment.OrderId}";
     }
+
+    /// <summary>Always accepts, also for a payment forgotten since: no real money moved, so there is nothing to look up.</summary>
+    public Task RefundAsync(string providerTransactionId, decimal amount, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
 
     /// <summary>
     /// Settles the customer's payment (GLOSSARY.md: Settle) and queues its webhook. Only the first call succeeds, also

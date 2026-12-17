@@ -63,8 +63,8 @@ public sealed class CheckoutPendingLimitTests(PostgresFixture postgres)
         await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
         await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
 
-        // The expiry job (W4-03) does not exist yet, so the deadline is moved into the past directly: the order is still
-        // PendingPayment, as it would be in the minute before the job reaches it.
+        // The expiry job does not run in this test, so the order stays PendingPayment, as it would be in the minute before
+        // the job reaches it.
         await MoveDeadlineIntoThePastAsync(postgres.ConnectionString, overdue.Id);
         var response = await PostCheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
 

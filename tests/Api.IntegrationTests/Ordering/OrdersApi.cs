@@ -2,6 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 
 using Gearnix.Api.IntegrationTests.Catalog;
+using Gearnix.Api.IntegrationTests.Infrastructure;
+using Gearnix.Api.Modules.Ordering;
+
+using Microsoft.Extensions.DependencyInjection;
 
 using Npgsql;
 
@@ -77,6 +81,16 @@ internal static class OrdersApi
     public static async Task<OrderDetailBody> CancelAsync(HttpClient client, Guid orderId) =>
         await ReadAsync<OrderDetailBody>(await PostCancelAsync(client, orderId), HttpStatusCode.OK);
 
+    /// <summary>
+    /// One run of the expiry job, without waiting for its schedule; returns how many orders expired. It acts on every
+    /// order in the database, so only tests with a database of their own may call it.
+    /// </summary>
+    public static async Task<int> ExpireOverdueAsync(GearnixApiFactory factory)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<OrderExpiryService>().ExpireOverdueAsync(Token);
+    }
+
     /// <summary>GET /api/orders with an optional query string, expecting a page (200).</summary>
     public static async Task<PageBody<OrderSummaryBody>> ListOrdersAsync(HttpClient client, string query = "") =>
         await ReadAsync<PageBody<OrderSummaryBody>>(
@@ -84,13 +98,13 @@ internal static class OrdersApi
 
     /// <summary>
     /// Sets the payment deadline before the order's creation, as if the customer waited too long. No endpoint can do
-    /// that, and the expiry job (W4-03) does not exist yet: the order stays PendingPayment.
+    /// that. The order stays PendingPayment, because the expiry job does not run in tests by itself.
     /// </summary>
     public static Task MoveDeadlineIntoThePastAsync(string connectionString, Guid orderId) =>
         UpdateOrderAsync(connectionString, orderId, "expires_at = created_at - interval '1 second'");
 
     /// <summary>
-    /// Sets the status directly, for statuses no endpoint can reach yet (payment W4-02, expiry W4-03, shipment W4-04).
+    /// Sets the status directly, for statuses no endpoint can reach yet (shipment W4-04).
     /// The order's reservations are not touched.
     /// </summary>
     public static Task SetStatusAsync(string connectionString, Guid orderId, string status) =>
