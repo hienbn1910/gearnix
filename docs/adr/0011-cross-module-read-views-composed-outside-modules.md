@@ -6,7 +6,7 @@ status: accepted
 
 Some admin screens need data that belongs to several modules. The stock overview (W2-05) shows Inventory's quantities next to Catalog's SKU code and product name. The stock ledger shows the acting user's name, which belongs to Identity. Inventory may not call Catalog (ADR 0010) and no module may read another module's tables (`Rule.md` §2). So these views are put together in `src/Api/Composition/`, which sits outside `Modules/` and holds the views' controller and composition service. The service asks one module for a page, then asks the other modules **once for the whole page** for the extra fields by id, and joins the results in memory.
 
-Composition code is **read-only**. It calls only the modules' public service interfaces (`IInventoryService`, `ICatalogService`, `IIdentityService`). It opens no transaction, holds no `DbContext` and contains no business rules. No module ever calls it.
+Composition code is **read-only**. It calls only the modules' public service interfaces (`IInventoryService`, `ICatalogService`, `IIdentityService` and, since W4-04, `IOrderingService`). It opens no transaction, holds no `DbContext` and contains no business rules. No module ever calls it.
 
 ## Considered Options
 
@@ -20,4 +20,4 @@ Composition code is **read-only**. It calls only the modules' public service int
 - **One extra query per page and per module.** The extra fields are fetched in one batched query, at most one page (100 ids). Nothing is queried per row.
 - **Sorting and filtering use only the owning module's data.** The stock overview cannot sort by SKU code, because Inventory does not have it. It sorts by `Available`, then warehouse code.
 - **Missing data is a bug, not an empty field.** A stock item's SKU always exists (foreign key, SKUs are never deleted). If Catalog returns no summary for it, the composition throws, so the response fails with `500` and is logged.
-- **Later screens follow the same rule.** An example is the admin order list in Week 3, which needs customer names.
+- **Later screens follow the same rule.** The staff's order list and order page (W4-04) do: Ordering gives the orders, Identity the customer names and Inventory the warehouse codes.
