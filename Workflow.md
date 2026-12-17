@@ -494,7 +494,8 @@ Roll it back, then load the existing order in a new query.
 ### 7.8 Reservation expiry
 
 - Payment deadline: `ExpiresAt = CreatedAt + 15 minutes`, configurable through `Ordering:PaymentTimeoutMinutes`.
-- A `BackgroundService` runs every 60 seconds and processes expired `PendingPayment` orders in batches of 100.
+- A `BackgroundService` runs every 60 seconds (`Ordering:ExpiryIntervalSeconds`; shorter in Demo) and processes every expired
+  `PendingPayment` order, in batches of 100. Each order is tried once per run, so one that fails never holds up the others.
 - For each order, it performs a conditional status update to `Expired`; **only if that update succeeds** are the reservations released.
 - Per-order conditional updates keep the job safe if it ever runs on several instances.
 - The job stops cleanly on shutdown (`CancellationToken`). Each order is processed in its own transaction,
@@ -533,8 +534,13 @@ which is exactly why the webhook handler must be idempotent.
 5. `Succeeded` and the order is still `PendingPayment` → order `Paid`, reservations `Committed`, in the same transaction. This
    also applies when the deadline has passed but the expiry job has not reached the order: its units are still reserved.
 6. `Succeeded` but the order is no longer `PendingPayment` (`Expired`, `Cancelled`, or already paid by another payment)
-   → payment `RefundRequired`, logged as a warning; order and stock unchanged. Then a mock refund → `Refunded` (W4-03).
+   → payment `RefundRequired`, logged as a warning; order and stock unchanged. The refund job then returns the money.
 7. `Failed` → payment `Failed`. The order stays `PendingPayment` until it expires, and the customer may retry.
+
+**Refund job.** Only where the mock gateway exists. Every 60 seconds, for each `RefundRequired` payment: ask the gateway for
+the refund with its `ProviderTransactionId`, outside any transaction, then a conditional update `RefundRequired → Refunded`.
+If the gateway fails, or the application stops in between, the next run asks again with the same id, which a gateway must
+treat as the same refund.
 
 A customer who retries after a failed payment creates a new payment row, so one order can have several payments.
 The echoed `paymentId` identifies the right row without guessing (for example, "the latest pending payment" would be
@@ -604,9 +610,9 @@ make no external calls inside the transaction.
 
 ### 8.3 Expiry job
 
-Every 60 seconds: select up to 100 order ids where `Status = PendingPayment AND ExpiresAt < now`.
+Every 60 seconds (§7.8): select order ids where `Status = PendingPayment AND ExpiresAt < now`, 100 at a time, until none is left.
 For each order, in its own transaction: conditional status update → if exactly one row changed, release its reservations
-(`Reserved -= q`, reservation `Released`). Log the number of expired orders at `Information` level.
+(`Reserved -= q`, reservation `Released`). An order that fails is logged and skipped until the next run. Log the number of expired orders at `Information` level.
 
 ### 8.4 Goods receipt — `POST /api/admin/stock/receipts`
 
@@ -982,7 +988,7 @@ Every task follows the full process in `Rule.md` §1.
 - A task is done when its pull request (`Closes #14`) is merged. The last commit of that pull request ticks it here and in
   `Workflow.vi.md`, so the tick reaches `main` together with the work.
 
-**Current phase:** Week 4 — in progress (next: W4-03)
+**Current phase:** Week 4 — in progress (current: W4-03)
 
 ### Week 1 — Foundation and Catalog
 
@@ -1038,7 +1044,7 @@ Every task follows the full process in `Rule.md` §1.
 - [x] **W4-01** (#81) Start payment + mock gateway (Development/Demo only, HTTP only, background sender with retries,
   ownership check) + mock payment page with status polling.
 - [x] ⭐ **W4-02** (#84) Payment webhook: timestamped signature, deduplication, amount check, mark paid; test C3.
-- [ ] ⭐ **W4-03** Reservation expiry background job; late payment → `RefundRequired` → `Refunded`; test C4.
+- [ ] ⭐ **W4-03** (#86) Reservation expiry background job; late payment → `RefundRequired` → `Refunded`; test C4.
 - [ ] **W4-04** Shipment and completion (WarehouseStaff); test C5.
 - [ ] **W4-05** Vietnamese search: normalization, trigram index, filters.
 - [ ] **W4-06** Catalog caching (including the stock-status endpoint, ≤ 10 s) and rate-limiting policies.
@@ -1173,6 +1179,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-16 | Storefront cart and orders design (W3-07, §12.1): add to cart adds to the existing quantity; unavailable lines are not sent, out-of-stock lines are warned about but sent; the idempotency key is reused while the request is unchanged; city suggestions; cancellation asks for confirmation | Project owner |
 | 2026-12-16 | Start payment and mock gateway design (W4-01): the gateway is given the payment's data when it starts and keeps it in memory for 24 hours; every start creates a new payment; overdue orders are refused; a payment is settled once; `simulate` answers `202`; delay 0–300 seconds; each delivery attempt is signed again (§7.9, §9); what the payment page shows (§12.1); delivered as two PRs under one issue (#81) | Project owner |
 | 2026-12-16 | Payment webhook design (W4-02): the payment is settled by one conditional update that also detects duplicates; a second successful payment for a paid order → `RefundRequired`; an overdue order still `PendingPayment` is accepted; a settled payment with a different `ProviderTransactionId` → `400`; timestamps ahead of now are limited too; the webhook secret is required in every environment; payment webhook added to the deadlock-retry list (§7.9, §9, §11.3, §11.5) (#84) | Project owner |
+| 2026-12-17 | Expiry and refund design (W4-03): one expiry run handles every overdue order, in batches of 100, each tried once; configurable interval `Ordering:ExpiryIntervalSeconds`; a second background job refunds `RefundRequired` payments, gateway call first and outside any transaction, only where the mock gateway exists (§7.8, §7.9, §8.3) (#86) | Project owner |
 ---
 
 ## 20. Open questions

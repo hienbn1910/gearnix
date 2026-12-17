@@ -53,8 +53,10 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **Order line** | One SKU in an order, with a price snapshot | order item |
 | **Snapshot** | Price/name copied into an order line at checkout | |
 | **Payment deadline** | `orders.ExpiresAt`; after it an unpaid order becomes `Expired` | timeout (in UI text) |
+| **Expire** | What the expiry job does to an unpaid order past its payment deadline: the order becomes `Expired` and its reservations are released. Until then the order is only **overdue** and can still be paid by a payment already started, or cancelled | time out |
 | **Idempotency key** | Client-generated key that makes repeating a checkout safe | request id |
 | **Payment** | One attempt to pay for an order; an order can have several. Statuses `Pending`, `Succeeded`, `Failed`, `RefundRequired`, `Refunded` | transaction |
+| **Refund** | Returning the money of a `RefundRequired` payment through the gateway, done by the refund job; the payment is then `Refunded` | chargeback, return |
 | **Webhook** | HTTP call from the (mock) payment gateway reporting a payment result | callback |
 | **Mock gateway** | The simulated external payment provider (Dev/Demo only). It reports results to the shop only through webhooks | fake payment |
 | **Settle** | Giving a payment its outcome; done once per payment. The mock gateway settles it first, as `Succeeded` or `Failed`; the shop settles its own payment only when it handles the webhook, as `Succeeded`, `Failed` or `RefundRequired` | complete, confirm |

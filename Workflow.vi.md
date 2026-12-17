@@ -494,7 +494,8 @@ tại**. Phải rollback, rồi đọc đơn đã có bằng một truy vấn m�
 ### 7.8 Hết hạn giữ hàng
 
 - Hạn thanh toán: `ExpiresAt = CreatedAt + 15 phút`, cấu hình qua `Ordering:PaymentTimeoutMinutes`.
-- Một `BackgroundService` chạy mỗi 60 giây, xử lý các đơn `PendingPayment` quá hạn theo lô 100 đơn.
+- Một `BackgroundService` chạy mỗi 60 giây (`Ordering:ExpiryIntervalSeconds`; ngắn hơn ở Demo), xử lý mọi đơn `PendingPayment` quá
+  hạn theo lô 100 đơn. Mỗi đơn được thử một lần trong mỗi lần chạy, nên đơn bị lỗi không chặn các đơn khác.
 - Với mỗi đơn, job cập nhật có điều kiện sang `Expired`; **chỉ khi cập nhật thành công** thì mới trả lại hàng đã giữ.
 - Cập nhật có điều kiện theo từng đơn giúp job vẫn an toàn nếu sau này chạy trên nhiều instance.
 - Job dừng gọn gàng khi ứng dụng tắt (`CancellationToken`). Mỗi đơn được xử lý trong một transaction riêng,
@@ -533,8 +534,12 @@ giống cổng thanh toán thật — đây chính là lý do webhook phải ide
 5. `Succeeded` và đơn vẫn `PendingPayment` → đơn `Paid`, reservation `Committed`, trong cùng transaction. Áp dụng cả khi đã quá
    hạn nhưng job hết hạn chưa xử lý đơn: hàng vẫn đang được giữ.
 6. `Succeeded` nhưng đơn không còn `PendingPayment` (`Expired`, `Cancelled`, hoặc đã được payment khác thanh toán) → payment
-   `RefundRequired`, ghi log cảnh báo; đơn và kho không đổi. Sau đó hoàn tiền giả lập → `Refunded` (W4-03).
+   `RefundRequired`, ghi log cảnh báo; đơn và kho không đổi. Sau đó job hoàn tiền trả lại tiền.
 7. `Failed` → payment `Failed`. Đơn vẫn `PendingPayment` đến khi hết hạn, và khách có thể thử lại.
+
+**Job hoàn tiền.** Chỉ có ở nơi có cổng giả lập. Mỗi 60 giây, với từng payment `RefundRequired`: yêu cầu cổng hoàn tiền theo
+`ProviderTransactionId`, ngoài mọi transaction, rồi cập nhật có điều kiện `RefundRequired → Refunded`. Nếu cổng lỗi, hoặc ứng
+dụng dừng giữa chừng, lần chạy sau yêu cầu lại với cùng id, và cổng phải coi đó là cùng một lần hoàn tiền.
 
 Khách thử lại sau khi thanh toán thất bại sẽ tạo một dòng payment mới, nên một đơn có thể có nhiều payment.
 `paymentId` được gửi trả lại giúp xác định đúng dòng mà không phải đoán (ví dụ cách "lấy payment đang chờ mới nhất"
@@ -603,9 +608,9 @@ không gọi dịch vụ bên ngoài trong transaction.
 
 ### 8.3 Job hết hạn
 
-Mỗi 60 giây: lấy tối đa 100 id đơn có `Status = PendingPayment AND ExpiresAt < now`.
+Mỗi 60 giây (§7.8): lấy id các đơn có `Status = PendingPayment AND ExpiresAt < now`, mỗi lần 100, đến khi hết.
 Với mỗi đơn, trong một transaction riêng: cập nhật trạng thái có điều kiện → nếu đúng một dòng thay đổi thì trả hàng đã giữ
-(`Reserved -= q`, reservation `Released`). Ghi log số đơn hết hạn ở mức `Information`.
+(`Reserved -= q`, reservation `Released`). Đơn bị lỗi được ghi log và bỏ qua đến lần chạy sau. Ghi log số đơn hết hạn ở mức `Information`.
 
 ### 8.4 Nhập kho — `POST /api/admin/stock/receipts`
 
@@ -982,7 +987,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Task xong khi pull request (`Closes #14`) được merge. Commit cuối của chính pull request đó đánh dấu ở đây và trong
   `Workflow.md`, nên dấu tick vào `main` cùng lúc với code.
 
-**Giai đoạn hiện tại:** Tuần 4 — đang làm (tiếp theo: W4-03)
+**Giai đoạn hiện tại:** Tuần 4 — đang làm (hiện tại: W4-03)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -1037,7 +1042,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - [x] **W4-01** (#81) Bắt đầu thanh toán + cổng giả lập (chỉ Development/Demo, chỉ qua HTTP, gửi nền có thử lại,
   kiểm tra quyền sở hữu) + trang thanh toán giả lập có polling trạng thái.
 - [x] ⭐ **W4-02** (#84) Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
-- [ ] ⭐ **W4-03** Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
+- [ ] ⭐ **W4-03** (#86) Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
 - [ ] **W4-04** Xuất kho và hoàn tất đơn (WarehouseStaff); test C5.
 - [ ] **W4-05** Tìm kiếm tiếng Việt: chuẩn hóa, trigram index, bộ lọc.
 - [ ] **W4-06** Cache catalog (gồm cả endpoint trạng thái hàng, ≤ 10 giây) và các policy rate limiting.
@@ -1174,6 +1179,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-16 | Thiết kế giỏ hàng và đơn hàng trên storefront (W3-07, §12.1): thêm vào giỏ là cộng vào số lượng đang có; dòng ngừng bán không được gửi, dòng hết hàng chỉ cảnh báo và vẫn gửi; dùng lại idempotency key khi request không đổi; gợi ý thành phố; hủy đơn có bước xác nhận | Chủ dự án |
 | 2026-12-16 | Thiết kế bắt đầu thanh toán và cổng giả lập (W4-01): cổng được đưa dữ liệu payment khi bắt đầu và giữ trong bộ nhớ 24 giờ; mỗi lần bắt đầu tạo một payment mới; từ chối đơn quá hạn; mỗi payment chỉ có kết quả một lần; `simulate` trả `202`; độ trễ 0–300 giây; mỗi lần gửi được ký lại (§7.9, §9); nội dung trang thanh toán (§12.1); giao bằng hai PR trong một issue (#81) | Chủ dự án |
 | 2026-12-16 | Thiết kế webhook thanh toán (W4-02): payment nhận kết quả bằng một cập nhật có điều kiện, cũng là cách phát hiện webhook trùng; payment thứ hai thành công cho đơn đã thanh toán → `RefundRequired`; đơn quá hạn nhưng còn `PendingPayment` vẫn được nhận; payment đã có kết quả mà `ProviderTransactionId` khác → `400`; timestamp ở tương lai cũng bị giới hạn; khóa webhook bắt buộc ở mọi môi trường; thêm webhook thanh toán vào danh sách chạy lại khi deadlock (§7.9, §9, §11.3, §11.5) (#84) | Chủ dự án |
+| 2026-12-17 | Thiết kế hết hạn và hoàn tiền (W4-03): một lần chạy xử lý mọi đơn quá hạn, theo lô 100, mỗi đơn thử một lần; chu kỳ cấu hình được `Ordering:ExpiryIntervalSeconds`; job nền thứ hai hoàn tiền các payment `RefundRequired`, gọi cổng trước và ngoài mọi transaction, chỉ ở nơi có cổng giả lập (§7.8, §7.9, §8.3) (#86) | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở
