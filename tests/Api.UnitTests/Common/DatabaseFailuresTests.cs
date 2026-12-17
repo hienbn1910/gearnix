@@ -60,6 +60,12 @@ public sealed class DatabaseFailuresTests
     }
 
     [Fact]
+    public void IsUniqueViolation_NotWrapped_ReturnsTrue() // ExecuteUpdate and raw SQL throw the Npgsql exception itself
+    {
+        Assert.True(DatabaseFailures.IsUniqueViolation(UniqueViolation("ix_skus_sku_code"), "ix_skus_sku_code"));
+    }
+
+    [Fact]
     public void IsUniqueViolation_OtherIndex_ReturnsFalse()
     {
         var exception = new InvalidOperationException("save failed", UniqueViolation("ix_products_slug"));

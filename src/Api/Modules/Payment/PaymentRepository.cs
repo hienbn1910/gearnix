@@ -44,4 +44,19 @@ public sealed class PaymentRepository(AppDbContext dbContext)
                     .SetProperty(p => p.ProviderTransactionId, providerTransactionId)
                     .SetProperty(p => p.UpdatedAt, now),
                 cancellationToken) == 1;
+
+    /// <summary>For the transaction that just settled the payment as succeeded: it holds the row's lock.</summary>
+    public Task RequireRefundAsync(Guid paymentId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        dbContext.Payments
+            .Where(p => p.Id == paymentId && p.Status == PaymentStatus.Succeeded)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(p => p.Status, PaymentStatus.RefundRequired)
+                    .SetProperty(p => p.UpdatedAt, now),
+                cancellationToken);
+
+    public Task<bool> WasSettledByAsync(
+        Guid paymentId, string providerTransactionId, CancellationToken cancellationToken) =>
+        dbContext.Payments.AnyAsync(
+            p => p.Id == paymentId && p.ProviderTransactionId == providerTransactionId, cancellationToken);
 }

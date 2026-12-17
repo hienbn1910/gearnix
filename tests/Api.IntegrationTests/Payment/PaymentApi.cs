@@ -91,6 +91,10 @@ internal static class PaymentApi
         return payments;
     }
 
+    /// <summary>The statuses of the order's payments, oldest first.</summary>
+    public static async Task<List<string>> ReadPaymentStatusesAsync(string connectionString, Guid orderId) =>
+        (await ReadPaymentsAsync(connectionString, orderId)).Select(payment => payment.Status).ToList();
+
     /// <summary>The statuses of the order's reservations: no endpoint shows them.</summary>
     public static async Task<List<string>> ReadReservationStatusesAsync(string connectionString, Guid orderId)
     {
