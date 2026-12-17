@@ -7,6 +7,8 @@ import { GoodsReceiptPage } from './pages/GoodsReceiptPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { NewProductPage } from './pages/NewProductPage'
+import { OrderPage } from './pages/OrderPage'
+import { OrdersPage } from './pages/OrdersPage'
 import { ProductPage } from './pages/ProductPage'
 import { ProductsPage } from './pages/ProductsPage'
 import { StockAdjustmentPage } from './pages/StockAdjustmentPage'
@@ -21,6 +23,8 @@ export default function App() {
       <Route element={<RequireStaff />}>
         <Route path="/" element={<HomeRedirect />} />
         {/* Warehouse staff and Admins */}
+        <Route path="/orders" element={<OrdersPage />} />
+        <Route path="/orders/:id" element={<OrderPage />} />
         <Route path="/stock" element={<StockPage />} />
         <Route path="/stock/ledger" element={<StockLedgerPage />} />
         <Route path="/stock/receipts/new" element={<GoodsReceiptPage />} />

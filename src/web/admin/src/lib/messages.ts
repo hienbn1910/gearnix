@@ -23,6 +23,7 @@ const messages: Record<string, string> = {
   warehouse_not_found: 'Kho không tồn tại. Vui lòng tải lại trang.',
   sku_not_found: 'Có SKU không tồn tại. Vui lòng chọn lại SKU.',
   stock_item_not_found: 'Kho này chưa có hàng của SKU đã chọn, nên không điều chỉnh được.',
+  invalid_status: 'Đơn hàng đã đổi trạng thái nên không thể thực hiện thao tác này.',
   adjustment_below_reserved: 'Không thể giảm xuống dưới số hàng đã giữ cho đơn hàng.',
 }
 

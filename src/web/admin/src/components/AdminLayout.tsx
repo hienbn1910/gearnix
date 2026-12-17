@@ -38,6 +38,9 @@ export function AdminLayout({ user, children }: Props) {
                   </NavLink>
                 </>
               )}
+              <NavLink to="/orders" className={navClass}>
+                Đơn hàng
+              </NavLink>
               {/* `end`: the stock sub-pages (receipt, ledger, adjustment) must not mark "Tồn kho" as current too. */}
               <NavLink to="/stock" end className={navClass}>
                 Tồn kho
