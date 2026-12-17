@@ -28,6 +28,15 @@ internal static class AdminOrdersApi
             ?? throw new InvalidOperationException("Empty order page body.");
     }
 
+    /// <summary>GET /api/admin/orders/{id}, expecting the order (200).</summary>
+    public static async Task<StaffOrderBody> GetStaffOrderAsync(HttpClient client, Guid orderId)
+    {
+        var response = await client.GetAsync($"{AdminOrdersUrl}/{orderId}", Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<StaffOrderBody>(Token)
+            ?? throw new InvalidOperationException("Empty order body.");
+    }
+
     /// <summary>POST /api/admin/orders/{id}/ship.</summary>
     public static Task<HttpResponseMessage> PostShipAsync(HttpClient client, Guid orderId) =>
         client.PostAsync($"{AdminOrdersUrl}/{orderId}/ship", content: null, Token);
@@ -77,3 +86,25 @@ internal sealed record StaffOrderItemBody(
     int ItemCount,
     decimal Total,
     DateTimeOffset CreatedAt);
+
+internal sealed record StaffOrderBody(
+    Guid Id,
+    string OrderNumber,
+    string Status,
+    string? CustomerName,
+    Guid WarehouseId,
+    string WarehouseCode,
+    decimal Subtotal,
+    decimal Total,
+    string ShippingName,
+    string ShippingPhone,
+    string ShippingAddress,
+    string ShippingCity,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? PaidAt,
+    DateTimeOffset? ShippedAt,
+    DateTimeOffset? CompletedAt,
+    DateTimeOffset? CancelledAt,
+    DateTimeOffset? ExpiredAt,
+    List<OrderDetailLineBody> Lines);

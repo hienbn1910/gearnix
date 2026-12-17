@@ -31,4 +31,7 @@ public interface IOrderingService
     /// </summary>
     Task<PagedResponse<OrderView>> GetOrdersAsync(
         OrderStatus status, PageRequest page, CancellationToken cancellationToken);
+
+    /// <summary>Any customer's order with its lines, for staff only; <c>not_found</c> when it does not exist.</summary>
+    Task<Result<OrderDetailView>> GetOrderAsync(Guid orderId, CancellationToken cancellationToken);
 }

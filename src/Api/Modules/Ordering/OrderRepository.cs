@@ -97,6 +97,27 @@ public sealed class OrderRepository(AppDbContext dbContext)
             .SingleOrDefaultAsync(cancellationToken);
 
     /// <summary>
+    /// The order with this id, whoever owns it, or <c>null</c>: for staff only. One SQL statement, lines included, in the
+    /// order of <see cref="FindOwnDetailAsync"/>.
+    /// </summary>
+    public Task<OrderDetailView?> FindDetailAsync(Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Orders.AsNoTracking()
+            .Where(o => o.Id == orderId)
+            .Select(o => new OrderDetailView(
+                o.Id, o.OrderNumber, o.Status, o.CustomerId, o.WarehouseId, o.Subtotal, o.Total,
+                o.ShippingName, o.ShippingPhone, o.ShippingAddress, o.ShippingCity,
+                o.CreatedAt, o.ExpiresAt, o.PaidAt, o.ShippedAt, o.CompletedAt, o.CancelledAt, o.ExpiredAt,
+                dbContext.OrderLines
+                    .Where(l => l.OrderId == o.Id)
+                    .OrderBy(l => l.ProductNameSnapshot)
+                    .ThenBy(l => l.VariantNameSnapshot)
+                    .ThenBy(l => l.SkuCodeSnapshot)
+                    .Select(l => new OrderLineResponse(l.SkuId, l.SkuCodeSnapshot, l.ProductNameSnapshot,
+                        l.VariantNameSnapshot, l.UnitPrice, l.Quantity, l.LineTotal))
+                    .ToList()))
+            .SingleOrDefaultAsync(cancellationToken);
+
+    /// <summary>
     /// Cancels the order if it belongs to the customer and is still <see cref="OrderStatus.PendingPayment"/>; returns
     /// whether it did. One conditional UPDATE (Workflow.md §7.3): of several competing status changes exactly one
     /// matches the row, and the others wait for it and then change nothing.

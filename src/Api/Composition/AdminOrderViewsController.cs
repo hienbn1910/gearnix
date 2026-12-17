@@ -1,4 +1,5 @@
 using Gearnix.Api.Common.Auth;
+using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Paging;
 using Gearnix.Api.Composition.Dtos;
 using Gearnix.Api.Modules.Ordering.Dtos;
@@ -30,4 +31,14 @@ public sealed class AdminOrderViewsController(OrderViewsService orderViews) : Co
     public async Task<IActionResult> List(
         [FromQuery] PageRequest paging, [FromQuery] OrderListFilter filter, CancellationToken cancellationToken) =>
         Ok(await orderViews.GetOrdersAsync(filter, paging, cancellationToken));
+
+    /// <summary>One order with its lines, shipping details and the time of each status change.</summary>
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<StaffOrderDetail>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Get(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await orderViews.GetOrderAsync(id, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
+    }
 }

@@ -3,7 +3,6 @@ using Gearnix.Api.Composition;
 using Gearnix.Api.Modules.Catalog;
 using Gearnix.Api.Modules.Catalog.Dtos;
 using Gearnix.Api.Modules.Identity;
-using Gearnix.Api.Modules.Inventory;
 using Gearnix.Api.Modules.Inventory.Dtos;
 
 namespace Gearnix.Api.UnitTests.Composition;
@@ -39,43 +38,13 @@ public sealed class StockViewsServiceTests
         Assert.Contains(MissingSku.ToString(), error.Message);
     }
 
-    private sealed class OneItemInventory(Guid skuId) : IInventoryService
+    private sealed class OneItemInventory(Guid skuId) : UnusedInventory
     {
-        public Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
+        public override Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
             StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken) =>
             Task.FromResult(new PagedResponse<StockItemView>(
                 [new StockItemView(skuId, Guid.CreateVersion7(), "HN01", true, 9, 2, 7, DateTimeOffset.UnixEpoch)],
                 page.Page, page.PageSize, TotalCount: 1));
-
-        public Task<IReadOnlyDictionary<Guid, StockStatus>> GetStockStatusAsync(
-            IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyList<CandidateWarehouse>> GetCandidateWarehousesAsync(
-            IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<IReadOnlyDictionary<Guid, string>> GetWarehouseCodesAsync(
-            IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<KeysetResponse<StockMovementView>> GetLedgerAsync(
-            Guid skuId, Guid warehouseId, LedgerCursor? after, int pageSize, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<ReservationResult> TryReserveAsync(
-            Guid orderId, Guid warehouseId, IReadOnlyCollection<ReservationLine> lines,
-            CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<int> ReleaseAsync(Guid orderId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<int> CommitAsync(Guid orderId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
-
-        public Task<int> ShipAsync(Guid orderId, Guid actorId, CancellationToken cancellationToken) =>
-            throw new NotSupportedException();
     }
 
     private sealed class KnownSkuCatalog : ICatalogService

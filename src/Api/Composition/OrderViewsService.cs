@@ -1,3 +1,4 @@
+using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Paging;
 using Gearnix.Api.Composition.Dtos;
 using Gearnix.Api.Modules.Identity;
@@ -29,6 +30,25 @@ public sealed class OrderViewsService(
                 CodeOf(warehouseCodes, o.WarehouseId), o.ItemCount, o.Total, o.CreatedAt))
             .ToList();
         return new PagedResponse<StaffOrderItem>(items, page.Page, page.PageSize, page.TotalCount);
+    }
+
+    public async Task<Result<StaffOrderDetail>> GetOrderAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        var result = await ordering.GetOrderAsync(orderId, cancellationToken);
+        if (!result.IsSuccess)
+        {
+            return result.Error;
+        }
+
+        var order = result.Value;
+        var names = await identity.GetUserNamesAsync([order.CustomerId], cancellationToken);
+        var warehouseCodes = await inventory.GetWarehouseCodesAsync([order.WarehouseId], cancellationToken);
+        return new StaffOrderDetail(
+            order.Id, order.OrderNumber, order.Status, names.GetValueOrDefault(order.CustomerId),
+            order.WarehouseId, CodeOf(warehouseCodes, order.WarehouseId), order.Subtotal, order.Total,
+            order.ShippingName, order.ShippingPhone, order.ShippingAddress, order.ShippingCity,
+            order.CreatedAt, order.ExpiresAt, order.PaidAt, order.ShippedAt, order.CompletedAt, order.CancelledAt,
+            order.ExpiredAt, order.Lines);
     }
 
     /// <summary>

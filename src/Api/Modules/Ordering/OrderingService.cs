@@ -49,4 +49,7 @@ public sealed class OrderingService(
             status, oldestFirst: waitsForStaff, page.Page, page.PageSize, cancellationToken);
         return new PagedResponse<OrderView>(items, page.Page, page.PageSize, totalCount);
     }
+
+    public async Task<Result<OrderDetailView>> GetOrderAsync(Guid orderId, CancellationToken cancellationToken) =>
+        await orders.FindDetailAsync(orderId, cancellationToken) is { } order ? order : OrderingErrors.NotFound;
 }
