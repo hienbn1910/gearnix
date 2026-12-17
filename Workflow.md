@@ -906,7 +906,7 @@ Every state-changing request sends the `X-CSRF: 1` header, set once in the share
 | Stock ledger (per SKU/warehouse) | WarehouseStaff, Admin |
 | Orders list by status, opening on `Paid`; order page with lines, shipping details and links to the stock ledger; Ship / Complete actions for WarehouseStaff only | WarehouseStaff, Admin |
 
-Pages are shown by role: Warehouse staff see Stock and Goods receipt and land on the stock overview; Admins see every page and land on Products. A page outside the user's role shows an access message (the API still checks every request).
+Pages are shown by role: Warehouse staff see Orders, Stock and Goods receipt and land on the stock overview; Admins see every page and land on Products. A page outside the user's role shows an access message (the API still checks every request).
 
 UI rules: handle loading, empty and error states; show clear messages for `409` (out of stock, invalid status) and `429`.
 Keep the design simple (Tailwind); no time is spent on animations.

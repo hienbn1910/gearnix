@@ -905,7 +905,7 @@ Mọi request thay đổi dữ liệu đều gửi header `X-CSRF: 1`, cài mộ
 | Sổ biến động (theo SKU/kho) | WarehouseStaff, Admin |
 | Danh sách đơn theo trạng thái, mở sẵn ở `Paid`; trang đơn có dòng đơn, thông tin giao hàng và link sang sổ kho; thao tác Xuất kho / Hoàn tất chỉ cho WarehouseStaff | WarehouseStaff, Admin |
 
-Trang được hiển thị theo vai trò: nhân viên kho thấy Tồn kho và Nhập kho, trang đầu tiên là tổng quan tồn kho; Admin thấy mọi trang, trang đầu tiên là Sản phẩm. Trang không thuộc vai trò của người dùng thì hiện thông báo không có quyền (API vẫn kiểm tra mọi request).
+Trang được hiển thị theo vai trò: nhân viên kho thấy Đơn hàng, Tồn kho và Nhập kho, trang đầu tiên là tổng quan tồn kho; Admin thấy mọi trang, trang đầu tiên là Sản phẩm. Trang không thuộc vai trò của người dùng thì hiện thông báo không có quyền (API vẫn kiểm tra mọi request).
 
 Quy tắc giao diện: xử lý trạng thái đang tải, rỗng và lỗi; thông báo rõ ràng cho `409` (hết hàng, sai trạng thái) và `429`.
 Thiết kế đơn giản (Tailwind); không tốn thời gian cho animation.
