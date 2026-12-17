@@ -156,6 +156,17 @@ public sealed class OrderRepository(AppDbContext dbContext)
                     .SetProperty(o => o.UpdatedAt, now),
                 cancellationToken) == 1;
 
+    /// <summary>Marks the order completed if it is <see cref="OrderStatus.Shipped"/>; returns whether it did.</summary>
+    public async Task<bool> TryCompleteAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.Shipped)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(o => o.Status, OrderStatus.Completed)
+                    .SetProperty(o => o.CompletedAt, now)
+                    .SetProperty(o => o.UpdatedAt, now),
+                cancellationToken) == 1;
+
     /// <summary>Whether the order exists, whoever owns it: for staff only.</summary>
     public Task<bool> ExistsAsync(Guid orderId, CancellationToken cancellationToken) =>
         dbContext.Orders.AnyAsync(o => o.Id == orderId, cancellationToken);

@@ -31,6 +31,23 @@ public sealed class OrderFulfilmentService(
         return result;
     }
 
+    /// <summary>
+    /// Completes a shipped order once it was delivered. One conditional update and no stock effect, so it needs no
+    /// transaction of its own. Returns <c>not_found</c> or <c>invalid_status</c> when nothing changed.
+    /// </summary>
+    public async Task<Result<OrderStatusResponse>> CompleteAsync(
+        Guid orderId, Guid actorId, CancellationToken cancellationToken)
+    {
+        var now = UtcClock.UtcNow(timeProvider);
+        if (!await orders.TryCompleteAsync(orderId, now, cancellationToken))
+        {
+            return await WhyNothingChangedAsync(orderId, cancellationToken);
+        }
+
+        logger.LogInformation("Order {OrderId} completed by {UserId}", orderId, actorId);
+        return new OrderStatusResponse(orderId, OrderStatus.Completed, now);
+    }
+
     /// <summary>One attempt, in its own transaction; leaving without a commit rolls it back.</summary>
     private async Task<Result<OrderStatusResponse>> TryShipAsync(
         Guid orderId, Guid actorId, CancellationToken cancellationToken)

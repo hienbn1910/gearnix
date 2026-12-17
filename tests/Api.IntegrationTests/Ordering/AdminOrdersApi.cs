@@ -26,6 +26,14 @@ internal static class AdminOrdersApi
     public static async Task<OrderStatusBody> ShipOrderAsync(HttpClient staff, Guid orderId) =>
         await ReadStatusAsync(await PostShipAsync(staff, orderId));
 
+    /// <summary>POST /api/admin/orders/{id}/complete.</summary>
+    public static Task<HttpResponseMessage> PostCompleteAsync(HttpClient client, Guid orderId) =>
+        client.PostAsync($"{AdminOrdersUrl}/{orderId}/complete", content: null, Token);
+
+    /// <summary>Completes and expects it to succeed (200).</summary>
+    public static async Task<OrderStatusBody> CompleteOrderAsync(HttpClient staff, Guid orderId) =>
+        await ReadStatusAsync(await PostCompleteAsync(staff, orderId));
+
     /// <summary>
     /// An order paid the real way: checkout, a started payment and the gateway's webhook. Needs a factory with the mock
     /// gateway (<see cref="NewDemoFactory(PostgresFixture, Action{Microsoft.Extensions.DependencyInjection.IServiceCollection}?)"/>).

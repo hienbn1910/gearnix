@@ -29,4 +29,15 @@ public sealed class AdminOrdersController(OrderFulfilmentService fulfilment, ICu
         var result = await fulfilment.ShipAsync(id, currentUser.Id, cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
     }
+
+    /// <summary>Completes a shipped order once it was delivered (simulated).</summary>
+    [HttpPost("{id:guid}/complete")]
+    [ProducesResponseType<OrderStatusResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> Complete(Guid id, CancellationToken cancellationToken)
+    {
+        var result = await fulfilment.CompleteAsync(id, currentUser.Id, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblem(result.Error);
+    }
 }
