@@ -142,6 +142,24 @@ public sealed class OrderRepository(AppDbContext dbContext)
                     .SetProperty(o => o.UpdatedAt, now),
                 cancellationToken) == 1;
 
+    /// <summary>
+    /// Marks the order shipped if it is <see cref="OrderStatus.Paid"/>; returns whether it did. One conditional UPDATE, like
+    /// <see cref="TryMarkPaidAsync"/>: of several staff members shipping the same order exactly one succeeds.
+    /// </summary>
+    public async Task<bool> TryShipAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.Paid)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(o => o.Status, OrderStatus.Shipped)
+                    .SetProperty(o => o.ShippedAt, now)
+                    .SetProperty(o => o.UpdatedAt, now),
+                cancellationToken) == 1;
+
+    /// <summary>Whether the order exists, whoever owns it: for staff only.</summary>
+    public Task<bool> ExistsAsync(Guid orderId, CancellationToken cancellationToken) =>
+        dbContext.Orders.AnyAsync(o => o.Id == orderId, cancellationToken);
+
     /// <summary>Whether the order exists and belongs to the customer, whatever its status.</summary>
     public Task<bool> OwnsAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken) =>
         dbContext.Orders.AnyAsync(o => o.Id == orderId && o.CustomerId == customerId, cancellationToken);

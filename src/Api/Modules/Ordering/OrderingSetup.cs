@@ -9,6 +9,7 @@ public static class OrderingSetup
         services.AddScoped<OrderRepository>();
         services.AddScoped<CheckoutService>();
         services.AddScoped<OrderService>();
+        services.AddScoped<OrderFulfilmentService>();
         services.AddScoped<OrderExpiryService>();
         services.AddHostedService<OrderExpiryJob>();
         services.AddScoped<IOrderingService, OrderingService>();
