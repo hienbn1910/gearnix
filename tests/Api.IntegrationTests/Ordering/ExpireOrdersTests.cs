@@ -1,7 +1,6 @@
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Inventory;
 using Gearnix.Api.IntegrationTests.Payment;
-using Gearnix.Api.Modules.Ordering;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
@@ -127,13 +126,6 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
 
     private GearnixApiFactory NewFactory(string database) =>
         new(database, configureServices: services => services.AddSingleton<TimeProvider>(_clock));
-
-    /// <summary>One run of the job, without waiting for its schedule.</summary>
-    private static async Task<int> ExpireOverdueAsync(GearnixApiFactory factory)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<OrderExpiryService>().ExpireOverdueAsync(Token);
-    }
 
     private static async Task RunSqlAsync(string database, string sql)
     {

@@ -55,6 +55,30 @@ public sealed class PaymentRepository(AppDbContext dbContext)
                     .SetProperty(p => p.UpdatedAt, now),
                 cancellationToken);
 
+    /// <summary>
+    /// Up to <paramref name="count"/> payments whose money has to go back, in id order, starting after
+    /// <paramref name="afterId"/>: passing the last id of a batch gives the next one.
+    /// </summary>
+    public Task<List<DueRefund>> ListDueRefundsAsync(Guid afterId, int count, CancellationToken cancellationToken) =>
+        dbContext.Payments.AsNoTracking()
+            .Where(p => p.Status == PaymentStatus.RefundRequired && p.Id > afterId)
+            .OrderBy(p => p.Id)
+            .Select(p => new DueRefund(
+                p.Id, p.OrderId, p.ProviderTransactionId!, p.Amount)) // set together with the status by the webhook
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>Marks the payment refunded if it still has to be; returns whether it did. One conditional UPDATE.</summary>
+    public async Task<bool> TryMarkRefundedAsync(
+        Guid paymentId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Payments
+            .Where(p => p.Id == paymentId && p.Status == PaymentStatus.RefundRequired)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(p => p.Status, PaymentStatus.Refunded)
+                    .SetProperty(p => p.UpdatedAt, now),
+                cancellationToken) == 1;
+
     public Task<bool> WasSettledByAsync(
         Guid paymentId, string providerTransactionId, CancellationToken cancellationToken) =>
         dbContext.Payments.AnyAsync(

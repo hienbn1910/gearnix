@@ -35,6 +35,10 @@ public sealed class MockPaymentGateway(Channel<QueuedWebhook> queue, TimeProvide
         return $"/mock-payment/{payment.PaymentId}?orderId={payment.OrderId}";
     }
 
+    /// <summary>Always accepts, also for a payment forgotten since: no real money moved, so there is nothing to look up.</summary>
+    public Task RefundAsync(string providerTransactionId, decimal amount, CancellationToken cancellationToken) =>
+        Task.CompletedTask;
+
     /// <summary>
     /// Settles the customer's payment (GLOSSARY.md: Settle) and queues its webhook. Only the first call succeeds, also
     /// when several arrive at the same moment.
