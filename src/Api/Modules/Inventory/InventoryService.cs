@@ -102,7 +102,8 @@ public sealed class InventoryService(
                 units.SkuId, units.WarehouseId, units.Quantity, now, cancellationToken)
                 ?? throw ReservedBelowReservation(units);
 
-            // Every OnHand change writes a ledger row in the same transaction (CLAUDE.md invariant 3).
+            // Every OnHand change writes a ledger row in the same transaction (CLAUDE.md invariant 3). Its time is taken
+            // after the update locked the stock item, so ledger order matches OnHandAfter order (as for goods receipts).
             stock.AddMovement(new StockMovement
             {
                 Id = Guid.CreateVersion7(),
@@ -114,7 +115,7 @@ public sealed class InventoryService(
                 ReferenceType = StockMovement.OrderReference,
                 ReferenceId = orderId,
                 CreatedBy = actorId,
-                CreatedAt = now,
+                CreatedAt = UtcClock.UtcNow(timeProvider),
             });
         }
 

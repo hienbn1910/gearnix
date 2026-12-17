@@ -1,5 +1,11 @@
 using Gearnix.Api.IntegrationTests.Infrastructure;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+
+using Npgsql;
+
+using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
 using static Gearnix.Api.IntegrationTests.Inventory.InventoryCaller;
 
 namespace Gearnix.Api.IntegrationTests.Inventory;
@@ -113,5 +119,57 @@ public sealed class ReservationConcurrencyTests(PostgresFixture postgres)
         Assert.Equal((8, 0), await ReadStockAsync(factory, skus[1], warehouseId));
         Assert.Equal([-3, 10], (await ReadLedgerAsync(factory, skus[0], warehouseId)).Select(m => m.QuantityDelta));
         Assert.Empty(await new StockLedger(postgres.ConnectionString).FindLedgerMismatchesAsync([warehouseId]));
+    }
+
+    /// <summary>
+    /// A shipment that had to wait for its stock item is recorded when it got it, not when it started: otherwise the
+    /// ledger in time order would put it before the change it waited for, and the OnHandAfter values would not add up.
+    /// </summary>
+    [Fact]
+    public async Task Ship_WaitingForTheStockItem_TakesTheMovementsTimeAfterTheWait()
+    {
+        var database = await postgres.CreateFreshDatabaseAsync(Token);
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var factory = new GearnixApiFactory(
+            database, configureServices: services => services.AddSingleton<TimeProvider>(clock));
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var (warehouseId, skus) = await AdminStockReceiptsTests.NewStockAsync(admin, skuCount: 1);
+        await InventoryApi.ReceiveAsync(admin, warehouseId, (skus[0], 10));
+        var orderId = Guid.CreateVersion7();
+        await ReserveAsync(factory, orderId, warehouseId, (skus[0], 3));
+        await CommitAsync(factory, orderId);
+        await using var other = new NpgsqlConnection(database);
+        await other.OpenAsync(Token);
+        await using var otherTransaction = await other.BeginTransactionAsync(Token);
+        await RunAsync(other, "SELECT 1 FROM stock_items FOR UPDATE");
+
+        var shipping = ShipAsync(factory, orderId, Guid.CreateVersion7());
+        await WaitUntilBlockedAsync(database);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        await otherTransaction.CommitAsync(Token);
+        await shipping;
+
+        var ledger = await ReadLedgerAsync(factory, skus[0], warehouseId);
+        Assert.Equal(TimeSpan.FromMinutes(1), ledger[0].CreatedAt - ledger[1].CreatedAt); // shipment − receipt
+    }
+
+    /// <summary>Waits until a statement in this database waits for a lock.</summary>
+    private static async Task WaitUntilBlockedAsync(string database)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(Token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(20));
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(timeout.Token);
+        while (await RunAsync(connection,
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") is 0L)
+        {
+            await Task.Delay(20, timeout.Token);
+        }
+    }
+
+    private static async Task<object?> RunAsync(NpgsqlConnection connection, string sql)
+    {
+        await using var command = new NpgsqlCommand(sql, connection);
+        return await command.ExecuteScalarAsync(Token);
     }
 }
