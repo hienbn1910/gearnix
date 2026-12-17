@@ -48,7 +48,7 @@ public sealed class CompleteOrderTests(PostgresFixture postgres)
         using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
         using var staff = NewStaff(factory);
-        var (_, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
         var order = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
         await SetStatusAsync(postgres.ConnectionString, order.Id, status);
 
@@ -56,6 +56,24 @@ public sealed class CompleteOrderTests(PostgresFixture postgres)
 
         Assert.Equal((HttpStatusCode.Conflict, "invalid_status"), (problem.Status, problem.Code));
         Assert.Equal(status, (await GetOrderAsync(customer, order.Id)).Status);
+        Assert.Equal((5, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+    }
+
+    [Fact]
+    public async Task Complete_SameOrderManyTimesAtOnce_ExactlyOneSucceeds()
+    {
+        await using var factory = NewDemoFactory(postgres);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        using var staff = NewStaff(factory);
+        var (_, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
+        var order = await PlacePaidOrderAsync(factory, customer, (sku, 2));
+        await ShipOrderAsync(staff, order.Id);
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => PostCompleteAsync(staff, order.Id)));
+
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.OK));
+        Assert.Equal(19, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
     }
 
     [Fact]

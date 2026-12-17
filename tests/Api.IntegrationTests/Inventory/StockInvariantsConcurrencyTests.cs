@@ -54,13 +54,14 @@ public sealed class StockInvariantsConcurrencyTests(PostgresFixture postgres)
         var expected = await run.ExpectedStockAsync();
         foreach (var warehouse in run.Warehouses)
         {
-            foreach (var item in (await GetOverviewAsync(admin, $"warehouseId={warehouse}")).Items)
+            var items = (await GetOverviewAsync(admin, $"warehouseId={warehouse}")).Items;
+            Assert.Equal(skus.Count, items.Count);
+            foreach (var item in items)
             {
                 Assert.InRange(item.Reserved, 0, item.OnHand);
                 Assert.Equal(expected[(warehouse, item.SkuId)], (item.OnHand, item.Reserved));
             }
         }
-
     }
 
     private sealed record PlacedOrder(HttpClient Customer, Guid Id, decimal Total);

@@ -43,12 +43,28 @@ public sealed class OrderViewsService(
         var order = result.Value;
         var names = await identity.GetUserNamesAsync([order.CustomerId], cancellationToken);
         var warehouseCodes = await inventory.GetWarehouseCodesAsync([order.WarehouseId], cancellationToken);
+        // Named, because many neighbours have the same type and a swap would still compile.
         return new StaffOrderDetail(
-            order.Id, order.OrderNumber, order.Status, names.GetValueOrDefault(order.CustomerId),
-            order.WarehouseId, CodeOf(warehouseCodes, order.WarehouseId), order.Subtotal, order.Total,
-            order.ShippingName, order.ShippingPhone, order.ShippingAddress, order.ShippingCity,
-            order.CreatedAt, order.ExpiresAt, order.PaidAt, order.ShippedAt, order.CompletedAt, order.CancelledAt,
-            order.ExpiredAt, order.Lines);
+            Id: order.Id,
+            OrderNumber: order.OrderNumber,
+            Status: order.Status,
+            CustomerName: names.GetValueOrDefault(order.CustomerId),
+            WarehouseId: order.WarehouseId,
+            WarehouseCode: CodeOf(warehouseCodes, order.WarehouseId),
+            Subtotal: order.Subtotal,
+            Total: order.Total,
+            ShippingName: order.ShippingName,
+            ShippingPhone: order.ShippingPhone,
+            ShippingAddress: order.ShippingAddress,
+            ShippingCity: order.ShippingCity,
+            CreatedAt: order.CreatedAt,
+            ExpiresAt: order.ExpiresAt,
+            PaidAt: order.PaidAt,
+            ShippedAt: order.ShippedAt,
+            CompletedAt: order.CompletedAt,
+            CancelledAt: order.CancelledAt,
+            ExpiredAt: order.ExpiredAt,
+            Lines: order.Lines);
     }
 
     /// <summary>

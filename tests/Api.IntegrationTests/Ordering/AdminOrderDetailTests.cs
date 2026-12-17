@@ -76,6 +76,27 @@ public sealed class AdminOrderDetailTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task Get_ExpiredOrder_ShowsWhenItExpired()
+    {
+        var database = await postgres.CreateFreshDatabaseAsync(Token); // the expiry job acts on the whole database
+        var clock = new FakeTimeProvider(DateTimeOffset.UtcNow);
+        await using var factory = new GearnixApiFactory(
+            database, configureServices: services => services.AddSingleton<TimeProvider>(clock));
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var (_, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
+        var order = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
+        clock.Advance(TimeSpan.FromHours(1));
+        await ExpireOverdueAsync(factory);
+
+        var detail = await GetStaffOrderAsync(admin, order.Id);
+
+        Assert.Equal("Expired", detail.Status);
+        Assert.Equal(detail.CreatedAt.AddHours(1), detail.ExpiredAt);
+        Assert.Null(detail.CancelledAt);
+    }
+
+    [Fact]
     public async Task Get_UnknownOrder_Returns404()
     {
         await using var factory = new GearnixApiFactory(postgres.ConnectionString);
