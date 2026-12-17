@@ -1,9 +1,12 @@
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Inventory;
+using Gearnix.Api.IntegrationTests.Payment;
 using Gearnix.Api.Modules.Ordering;
 
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+
+using Npgsql;
 
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
 using static Gearnix.Api.IntegrationTests.Ordering.CartApi;
@@ -42,6 +45,86 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
         Assert.Equal(["Receipt"], (await InventoryApi.GetWholeLedgerAsync(admin, skus[0], warehouse)).Select(m => m.Type));
     }
 
+    [Fact]
+    public async Task ExpireOverdue_OrdersNotOverdueOrNoLongerUnpaid_AreLeftAlone()
+    {
+        var database = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = NewDemoFactory(database);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
+        var paid = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
+        var payment = await StartPaymentAsync(customer, paid.Id);
+        await WebhookApi.PostSignedAsync(factory, WebhookApi.Body(payment.PaymentId, paid.Id, paid.Total), _clock.GetUtcNow());
+        var cancelled = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
+        await CancelAsync(customer, cancelled.Id);
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        var stillInTime = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 4)));
+        _clock.Advance(TimeSpan.FromMinutes(15)); // exactly at the deadline of the last order
+
+        Assert.Equal(0, await ExpireOverdueAsync(factory));
+
+        Assert.Equal("Paid", (await GetOrderAsync(customer, paid.Id)).Status);
+        Assert.Equal("Cancelled", (await GetOrderAsync(customer, cancelled.Id)).Status);
+        Assert.Equal("PendingPayment", (await GetOrderAsync(customer, stillInTime.Id)).Status);
+        Assert.Equal((10, 5), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+    }
+
+    [Fact]
+    public async Task ExpireOverdue_MoreThanOneBatch_ExpiresThemAllInOneRun()
+    {
+        const int orders = 102; // a batch is 100
+        var database = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = NewFactory(database);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: orders);
+        for (var i = 0; i < orders / 3; i++)
+        {
+            using var customer = NewCustomer(factory); // a customer may have 3 unpaid orders
+            for (var j = 0; j < 3; j++)
+            {
+                await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
+            }
+        }
+
+        _clock.Advance(TimeSpan.FromMinutes(16));
+
+        Assert.Equal(orders, await ExpireOverdueAsync(factory));
+        Assert.Equal((orders, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+    }
+
+    [Fact]
+    public async Task ExpireOverdue_OneOrderFails_TheOthersExpireAndTheNextRunTriesItAgain()
+    {
+        var database = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = NewFactory(database);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
+        var broken = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
+        var healthy = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
+        await RunSqlAsync(database, $"""
+            CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'broken order'; END $$;
+            CREATE TRIGGER refuse BEFORE UPDATE ON orders FOR EACH ROW WHEN (OLD.id = '{broken.Id}') EXECUTE FUNCTION refuse();
+            """);
+        _clock.Advance(TimeSpan.FromMinutes(16));
+
+        Assert.Equal(1, await ExpireOverdueAsync(factory));
+
+        Assert.Equal("PendingPayment", (await GetOrderAsync(customer, broken.Id)).Status);
+        Assert.Equal("Expired", (await GetOrderAsync(customer, healthy.Id)).Status);
+        Assert.Equal((10, 1), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+
+        await RunSqlAsync(database, "DROP TRIGGER refuse ON orders");
+
+        Assert.Equal(1, await ExpireOverdueAsync(factory));
+        Assert.Equal((10, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+    }
+
+    /// <summary>With the mock gateway, so orders can be paid.</summary>
+    private GearnixApiFactory NewDemoFactory(string database) =>
+        new(database, "Demo", configureServices: services => services.AddSingleton<TimeProvider>(_clock));
+
     private GearnixApiFactory NewFactory(string database) =>
         new(database, configureServices: services => services.AddSingleton<TimeProvider>(_clock));
 
@@ -50,5 +133,13 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<OrderExpiryService>().ExpireOverdueAsync(Token);
+    }
+
+    private static async Task RunSqlAsync(string database, string sql)
+    {
+        await using var connection = new NpgsqlConnection(database);
+        await connection.OpenAsync(Token);
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync(Token);
     }
 }

@@ -115,10 +115,14 @@ public sealed class OrderRepository(AppDbContext dbContext)
                     .SetProperty(o => o.UpdatedAt, now),
                 cancellationToken) == 1;
 
-    /// <summary>Unpaid orders whose payment deadline was before <paramref name="now"/>, at most <paramref name="count"/>.</summary>
-    public Task<List<Guid>> ListOverdueIdsAsync(DateTimeOffset now, int count, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// Up to <paramref name="count"/> unpaid orders whose payment deadline was before <paramref name="now"/>, in id order,
+    /// starting after <paramref name="afterId"/>: passing the last id of a batch gives the next one.
+    /// </summary>
+    public Task<List<Guid>> ListOverdueIdsAsync(
+        DateTimeOffset now, Guid afterId, int count, CancellationToken cancellationToken) =>
         dbContext.Orders
-            .Where(o => o.Status == OrderStatus.PendingPayment && o.ExpiresAt < now)
+            .Where(o => o.Status == OrderStatus.PendingPayment && o.ExpiresAt < now && o.Id > afterId)
             .OrderBy(o => o.Id)
             .Select(o => o.Id)
             .Take(count)
