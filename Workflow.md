@@ -673,10 +673,11 @@ category tree is small, created by hand and needed whole for the storefront menu
 | `200` / `201` | Success |
 | `202` | Accepted; the work happens later (mock gateway only) |
 | `400` | Validation error |
-| `401` | Not signed in |
+| `401` | Not signed in; on the webhook: no valid, recent signature |
 | `403` | Wrong role (or missing CSRF header, §11.5) |
 | `404` | Not found, or not owned by the caller |
 | `409` | Business conflict (out of stock, invalid status) |
+| `413` | Request body too large (webhook only) |
 | `429` | Rate limited |
 
 Every error is a ProblemDetails response with a stable `code` and the request's `traceId`.

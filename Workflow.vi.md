@@ -672,10 +672,11 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | `200` / `201` | Thành công |
 | `202` | Đã nhận, sẽ xử lý sau (chỉ cổng giả lập) |
 | `400` | Dữ liệu không hợp lệ |
-| `401` | Chưa đăng nhập |
+| `401` | Chưa đăng nhập; với webhook: không có chữ ký hợp lệ và còn mới |
 | `403` | Sai vai trò (hoặc thiếu header CSRF, §11.5) |
 | `404` | Không tìm thấy, hoặc không phải của người gọi |
 | `409` | Xung đột nghiệp vụ (hết hàng, sai trạng thái) |
+| `413` | Body quá lớn (chỉ webhook) |
 | `429` | Bị giới hạn tần suất |
 
 Mọi lỗi là phản hồi ProblemDetails có `code` cố định và `traceId` của request.
