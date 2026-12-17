@@ -9,7 +9,7 @@ namespace Gearnix.Api.Modules.Payment.MockGateway;
 /// <summary>
 /// The simulated payment provider (GLOSSARY.md: Mock gateway), Development and Demo only. It behaves like an external
 /// system (Workflow.md §5.3): it knows only what it is told when a payment starts, never reads the database, and reports
-/// results only through the webhook. Everything is in memory, so a restart forgets it (accepted, Workflow.md §11.7).
+/// payment results only through the webhook. Everything is in memory, so a restart forgets it (accepted, Workflow.md §11.7).
 /// </summary>
 public sealed class MockPaymentGateway(Channel<QueuedWebhook> queue, TimeProvider timeProvider) : IPaymentGateway
 {

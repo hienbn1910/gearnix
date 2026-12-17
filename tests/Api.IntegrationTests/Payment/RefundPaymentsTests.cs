@@ -79,6 +79,7 @@ public sealed class RefundPaymentsTests(PostgresFixture postgres)
         await using var factory = NewFactory(database);
         using var customer = NewCustomer(factory);
         var first = await NewDueRefundAsync(factory, customer, "T-1");
+        _clock.Advance(TimeSpan.FromSeconds(1)); // ids sort by creation time, so the failing payment comes first
         var second = await NewDueRefundAsync(factory, customer, "T-2");
         _gateway.Failing = "T-1";
 
@@ -92,6 +93,57 @@ public sealed class RefundPaymentsTests(PostgresFixture postgres)
 
         Assert.Equal(["Refunded"], await ReadPaymentStatusesAsync(database, first));
         Assert.Equal(["T-2", "T-1"], _gateway.Refunds.Select(refund => refund.TransactionId));
+    }
+
+    [Fact]
+    public async Task RefundDue_OnePaymentCannotBeSaved_RefundsTheOthersAndTheNextRunAsksAgainForTheSameTransaction()
+    {
+        var database = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = NewFactory(database);
+        using var customer = NewCustomer(factory);
+        var first = await NewDueRefundAsync(factory, customer, "T-1");
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        var second = await NewDueRefundAsync(factory, customer, "T-2");
+        await FailingUpdates.StartAsync(database, "payments", "OLD.provider_transaction_id = 'T-1'");
+
+        await RefundDueAsync(factory);
+
+        Assert.Equal(["RefundRequired"], await ReadPaymentStatusesAsync(database, first));
+        Assert.Equal(["Refunded"], await ReadPaymentStatusesAsync(database, second));
+
+        await FailingUpdates.StopAsync(database);
+        await RefundDueAsync(factory);
+
+        Assert.Equal(["Refunded"], await ReadPaymentStatusesAsync(database, first));
+        Assert.Equal(["T-1", "T-2", "T-1"], _gateway.Refunds.Select(refund => refund.TransactionId));
+    }
+
+    /// <summary>
+    /// Two instances may ask the gateway for the same refund, always with the same transaction id, so it can tell.
+    /// </summary>
+    [Fact]
+    public async Task RefundDue_SeveralRunsAtOnce_RefundEveryPaymentUnderItsOwnTransactionId()
+    {
+        const int payments = 20;
+        var database = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = NewFactory(database);
+        using var customer = NewCustomer(factory);
+        var orders = new List<Guid>();
+        for (var i = 0; i < payments; i++)
+        {
+            orders.Add(await NewDueRefundAsync(factory, customer, $"T-{i}"));
+        }
+
+        await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => RefundDueAsync(factory)));
+
+        foreach (var order in orders)
+        {
+            Assert.Equal(["Refunded"], await ReadPaymentStatusesAsync(database, order));
+        }
+
+        Assert.Equal(
+            Enumerable.Range(0, payments).Select(i => $"T-{i}").Order(),
+            _gateway.Refunds.Select(refund => refund.TransactionId).Distinct().Order());
     }
 
     [Fact]

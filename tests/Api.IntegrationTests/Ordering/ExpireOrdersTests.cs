@@ -5,8 +5,6 @@ using Gearnix.Api.IntegrationTests.Payment;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
-using Npgsql;
-
 using static Gearnix.Api.IntegrationTests.Catalog.CatalogApi;
 using static Gearnix.Api.IntegrationTests.Ordering.CartApi;
 using static Gearnix.Api.IntegrationTests.Ordering.OrdersApi;
@@ -88,9 +86,9 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
 
         _clock.Advance(TimeSpan.FromMinutes(16));
 
-        await MakeUpdatesFailAsync(database, "true");
+        await FailingUpdates.StartAsync(database, "orders", "true");
         Assert.Equal(0, await ExpireOverdueAsync(factory)); // a whole batch fails, and the run still ends
-        await StopFailingAsync(database);
+        await FailingUpdates.StopAsync(database);
 
         Assert.Equal(orders, await ExpireOverdueAsync(factory));
         Assert.Equal((orders, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));
@@ -106,7 +104,7 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
         var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
         var broken = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)));
         var healthy = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
-        await MakeUpdatesFailAsync(database, $"OLD.id = '{broken.Id}'");
+        await FailingUpdates.StartAsync(database, "orders", $"OLD.id = '{broken.Id}'");
         _clock.Advance(TimeSpan.FromMinutes(16));
 
         Assert.Equal(1, await ExpireOverdueAsync(factory));
@@ -115,9 +113,39 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
         Assert.Equal("Expired", (await GetOrderAsync(customer, healthy.Id)).Status);
         Assert.Equal((10, 1), await InventoryApi.StockOfAsync(admin, warehouse, sku));
 
-        await StopFailingAsync(database);
+        await FailingUpdates.StopAsync(database);
 
         Assert.Equal(1, await ExpireOverdueAsync(factory));
+        Assert.Equal((10, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+    }
+
+    [Fact]
+    public async Task ExpireOverdue_DatabaseBecomesUnavailable_EndsTheRunAndTheNextOneContinues()
+    {
+        var database = await postgres.CreateFreshDatabaseAsync(Token);
+        await using var factory = NewFactory(database);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
+        using var customer = NewCustomer(factory);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 10);
+        var orders = new List<Guid>();
+        for (var i = 0; i < 3; i++)
+        {
+            orders.Add((await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 1)))).Id);
+            _clock.Advance(TimeSpan.FromSeconds(1)); // ids sort by creation time
+        }
+
+        _clock.Advance(TimeSpan.FromMinutes(16));
+        await FailingUpdates.StartAsync(database, "orders", $"OLD.id = '{orders[1]}'", "57P01"); // server shutting down
+
+        await Assert.ThrowsAnyAsync<Exception>(() => ExpireOverdueAsync(factory));
+
+        Assert.Equal("Expired", (await GetOrderAsync(customer, orders[0])).Status);
+        Assert.Equal("PendingPayment", (await GetOrderAsync(customer, orders[2])).Status); // not even tried
+        Assert.Equal((10, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
+
+        await FailingUpdates.StopAsync(database);
+
+        Assert.Equal(2, await ExpireOverdueAsync(factory));
         Assert.Equal((10, 0), await InventoryApi.StockOfAsync(admin, warehouse, sku));
     }
 
@@ -127,20 +155,4 @@ public sealed class ExpireOrdersTests(PostgresFixture postgres)
 
     private GearnixApiFactory NewFactory(string database) =>
         new(database, configureServices: services => services.AddSingleton<TimeProvider>(_clock));
-
-    /// <summary>A database trigger that refuses to change the orders matching the condition, as if they were broken.</summary>
-    private static Task MakeUpdatesFailAsync(string database, string condition) => RunSqlAsync(database, $"""
-        CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'broken order'; END $$;
-        CREATE TRIGGER refuse BEFORE UPDATE ON orders FOR EACH ROW WHEN ({condition}) EXECUTE FUNCTION refuse();
-        """);
-
-    private static Task StopFailingAsync(string database) => RunSqlAsync(database, "DROP TRIGGER refuse ON orders");
-
-    private static async Task RunSqlAsync(string database, string sql)
-    {
-        await using var connection = new NpgsqlConnection(database);
-        await connection.OpenAsync(Token);
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(Token);
-    }
 }

@@ -185,7 +185,7 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
     }
 
     [Theory]
-    [InlineData("Expired")] // no expiry job yet (W4-03)
+    [InlineData("Expired")] // set directly: the expiry job would act on the whole shared database
     [InlineData("Shipped")] // no shipment yet (W4-04)
     [InlineData("Completed")]
     public async Task Webhook_SucceededForAnOrderNoLongerPending_RequiresARefund(string status)

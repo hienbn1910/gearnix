@@ -1,3 +1,4 @@
+using Gearnix.Api.Common.Errors;
 using Gearnix.Api.Common.Time;
 using Gearnix.Api.Modules.Payment.Dtos;
 
@@ -12,8 +13,8 @@ public sealed class RefundService(
     private const int BatchSize = 100;
 
     /// <summary>
-    /// One run of the refund job: tries every payment that has to be refunded, each once. One that the gateway does not
-    /// confirm stays <c>RefundRequired</c> for the next run.
+    /// One run of the refund job: tries every payment that has to be refunded, each once. One that fails is
+    /// logged and stays <c>RefundRequired</c> for the next run; only an unavailable database ends the run.
     /// </summary>
     public async Task RefundDueAsync(CancellationToken cancellationToken)
     {
@@ -36,21 +37,20 @@ public sealed class RefundService(
     {
         try
         {
-            // First the gateway, outside any transaction, then our own record. If the application stops in between, the
+            // First the gateway, outside any transaction, then our own record. If the second step does not happen, the
             // next run asks again for the same transaction, which the gateway treats as the same refund. The other way
             // round, the payment would say Refunded although nobody returned the money.
             await gateway.RefundAsync(refund.ProviderTransactionId, refund.Amount, cancellationToken);
+            if (await payments.TryMarkRefundedAsync(refund.PaymentId, UtcClock.UtcNow(timeProvider), cancellationToken))
+            {
+                logger.LogInformation("Payment {PaymentId} for order {OrderId} refunded", refund.PaymentId, refund.OrderId);
+            }
         }
-        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        catch (Exception exception)
+            when (!cancellationToken.IsCancellationRequested && !DatabaseFailures.IsUnavailable(exception))
         {
             logger.LogWarning(exception, "Payment {PaymentId} for order {OrderId} could not be refunded; the next run tries again",
                 refund.PaymentId, refund.OrderId);
-            return;
-        }
-
-        if (await payments.TryMarkRefundedAsync(refund.PaymentId, UtcClock.UtcNow(timeProvider), cancellationToken))
-        {
-            logger.LogInformation("Payment {PaymentId} for order {OrderId} refunded", refund.PaymentId, refund.OrderId);
         }
     }
 }

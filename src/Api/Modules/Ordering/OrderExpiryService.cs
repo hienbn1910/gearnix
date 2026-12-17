@@ -21,22 +21,28 @@ public sealed class OrderExpiryService(
         var expired = 0;
         var lastId = Guid.Empty;
         List<Guid> batch;
-        do
+        try
         {
-            // Always after the last id, so an order that failed is not read again in this run.
-            batch = await orders.ListOverdueIdsAsync(now, lastId, BatchSize, cancellationToken);
-            foreach (var orderId in batch)
+            do
             {
-                // One transaction per order on purpose (Workflow.md §7.8): short locks, and nothing half done on shutdown.
-                expired += await TryExpireAsync(orderId, cancellationToken) ? 1 : 0;
-                lastId = orderId;
+                // Always after the last id, so an order that failed is not read again in this run.
+                batch = await orders.ListOverdueIdsAsync(now, lastId, BatchSize, cancellationToken);
+                foreach (var orderId in batch)
+                {
+                    // One transaction per order on purpose (Workflow.md §7.8): short locks, and nothing half done on shutdown.
+                    expired += await TryExpireAsync(orderId, cancellationToken) ? 1 : 0;
+                    lastId = orderId;
+                }
             }
+            while (batch.Count == BatchSize);
         }
-        while (batch.Count == BatchSize);
-
-        if (expired > 0)
+        finally
         {
-            logger.LogInformation("{OrderCount} overdue orders expired", expired);
+            // Also when the run is cut short: the orders expired so far are committed.
+            if (expired > 0)
+            {
+                logger.LogInformation("{OrderCount} overdue orders expired", expired);
+            }
         }
 
         return expired;

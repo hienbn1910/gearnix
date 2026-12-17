@@ -121,7 +121,7 @@ public sealed class OrderRepository(AppDbContext dbContext)
     /// </summary>
     public Task<List<Guid>> ListOverdueIdsAsync(
         DateTimeOffset now, Guid afterId, int count, CancellationToken cancellationToken) =>
-        dbContext.Orders
+        dbContext.Orders.AsNoTracking()
             .Where(o => o.Status == OrderStatus.PendingPayment && o.ExpiresAt < now && o.Id > afterId)
             .OrderBy(o => o.Id)
             .Select(o => o.Id)
