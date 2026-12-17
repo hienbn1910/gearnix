@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 type Props = {
   label: string
@@ -11,6 +11,7 @@ type Props = {
 
 /** Shipping and completing cannot be undone, so each takes a second click. */
 export function OrderAction({ label, question, confirmLabel, pendingLabel, onConfirm, isPending }: Props) {
+  const questionId = useId()
   const [isConfirming, setIsConfirming] = useState(false)
   const [wasDeclined, setWasDeclined] = useState(false)
 
@@ -28,8 +29,8 @@ export function OrderAction({ label, question, confirmLabel, pendingLabel, onCon
   }
 
   return (
-    <div role="group" aria-labelledby="action-question" className="rounded-md border border-border bg-white p-4">
-      <p id="action-question">{question}</p>
+    <div role="group" aria-labelledby={questionId} className="rounded-md border border-border bg-white p-4">
+      <p id={questionId}>{question}</p>
       <div className="mt-3 flex flex-wrap gap-3">
         {/* The first button was replaced, so the focus moves to the safe answer. */}
         <button
