@@ -115,6 +115,29 @@ public sealed class OrderRepository(AppDbContext dbContext)
                     .SetProperty(o => o.UpdatedAt, now),
                 cancellationToken) == 1;
 
+    /// <summary>Unpaid orders whose payment deadline was before <paramref name="now"/>, at most <paramref name="count"/>.</summary>
+    public Task<List<Guid>> ListOverdueIdsAsync(DateTimeOffset now, int count, CancellationToken cancellationToken) =>
+        dbContext.Orders
+            .Where(o => o.Status == OrderStatus.PendingPayment && o.ExpiresAt < now)
+            .OrderBy(o => o.Id)
+            .Select(o => o.Id)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
+    /// <summary>
+    /// Expires the order if it is still <see cref="OrderStatus.PendingPayment"/>; returns whether it did. One conditional
+    /// UPDATE, like <see cref="TryMarkPaidAsync"/>.
+    /// </summary>
+    public async Task<bool> TryExpireAsync(Guid orderId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await dbContext.Orders
+            .Where(o => o.Id == orderId && o.Status == OrderStatus.PendingPayment)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(o => o.Status, OrderStatus.Expired)
+                    .SetProperty(o => o.ExpiredAt, now)
+                    .SetProperty(o => o.UpdatedAt, now),
+                cancellationToken) == 1;
+
     /// <summary>Whether the order exists and belongs to the customer, whatever its status.</summary>
     public Task<bool> OwnsAsync(Guid customerId, Guid orderId, CancellationToken cancellationToken) =>
         dbContext.Orders.AnyAsync(o => o.Id == orderId && o.CustomerId == customerId, cancellationToken);
