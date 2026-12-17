@@ -3,6 +3,8 @@ using System.Net;
 
 using Gearnix.Api.IntegrationTests.Infrastructure;
 
+using Microsoft.Extensions.DependencyInjection;
+
 using static Gearnix.Api.IntegrationTests.Ordering.CartApi;
 using static Gearnix.Api.IntegrationTests.Ordering.OrdersApi;
 using static Gearnix.Api.IntegrationTests.Payment.PaymentApi;
@@ -24,12 +26,13 @@ public sealed class WebhookVerificationTests(PostgresFixture postgres)
     [MemberData(nameof(Forgeries))]
     public async Task Webhook_NotProvablyRecentAndGenuine_Returns401AndChangesNothing(string forgery)
     {
-        await using var factory = NewDemoFactory(postgres);
+        var clock = new WebhookClock(); // stands still, so the limit is tested to the second
+        await using var factory = NewDemoFactory(postgres, services => services.AddSingleton<TimeProvider>(clock));
         using var customer = NewCustomer(factory);
         var order = await PlaceOrderAsync(factory, customer);
         var payment = await StartPaymentAsync(customer, order.Id);
         var body = Body(payment.PaymentId, order.Id, order.Total);
-        var now = DateTimeOffset.UtcNow;
+        var now = clock.GetUtcNow();
         var timestamp = Unix(now);
 
         var response = await (forgery switch
@@ -41,8 +44,8 @@ public sealed class WebhookVerificationTests(PostgresFixture postgres)
             "other secret" => PostAsync(factory, body, timestamp, Sign(timestamp, body, "another-secret-0123456789-0123456789")),
             "changed body" => PostAsync(factory, body + " ", timestamp, Sign(timestamp, body)),
             "changed time" => PostAsync(factory, body, Unix(now.AddSeconds(1)), Sign(timestamp, body)),
-            "too old" => PostSignedAsync(factory, body, now.AddMinutes(-6)),
-            "too far ahead" => PostSignedAsync(factory, body, now.AddMinutes(6)),
+            "too old" => PostSignedAsync(factory, body, now.AddSeconds(-301)),
+            "too far ahead" => PostSignedAsync(factory, body, now.AddSeconds(301)),
             "time is not a number" => PostAsync(factory, body, "soon", Sign("soon", body)),
             "time out of range" => PostAsync(
                 factory, body, "9223372036854775807", Sign("9223372036854775807", body)),
@@ -55,6 +58,23 @@ public sealed class WebhookVerificationTests(PostgresFixture postgres)
         Assert.Equal(plain.BodyWithoutTraceId, problem.BodyWithoutTraceId); // the answer never says what was wrong
         Assert.Equal("PendingPayment", (await GetOrderAsync(customer, order.Id)).Status);
         Assert.Equal("Pending", Assert.Single(await ReadPaymentsAsync(postgres.ConnectionString, order.Id)).Status);
+    }
+
+    [Theory]
+    [InlineData(-300)]
+    [InlineData(300)]
+    public async Task Webhook_SignedExactlyFiveMinutesFromNow_IsAccepted(int seconds)
+    {
+        var clock = new WebhookClock();
+        await using var factory = NewDemoFactory(postgres, services => services.AddSingleton<TimeProvider>(clock));
+        using var customer = NewCustomer(factory);
+        var order = await PlaceOrderAsync(factory, customer);
+        var payment = await StartPaymentAsync(customer, order.Id);
+
+        var response = await PostSignedAsync(
+            factory, Body(payment.PaymentId, order.Id, order.Total), clock.GetUtcNow().AddSeconds(seconds));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Theory]

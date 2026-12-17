@@ -87,8 +87,9 @@ public sealed class PaymentWebhookService(
     }
 
     /// <summary>
-    /// Settles the payment and, when the money arrived, marks its order paid: both or neither. Returns the payment's new
-    /// status, or null when it was settled before. Rows are locked in the order payment, order, reservations.
+    /// Settles the payment and, when the money arrived, marks its order paid or, if the order no longer waits for money,
+    /// the payment for a refund; all in one transaction. Returns the payment's new status, or null when it was settled
+    /// before. Rows are locked in the order payment, order, reservations.
     /// </summary>
     private async Task<PaymentStatus?> SettleInTransactionAsync(
         PaymentWebhook webhook, bool succeeded, CancellationToken cancellationToken)

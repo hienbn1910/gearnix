@@ -12,13 +12,15 @@ namespace Gearnix.Api.Modules.Payment;
 [ApiController]
 [Route("api/payments/webhook")]
 [AllowAnonymous]
-public sealed class PaymentWebhookController(PaymentWebhookService webhookService) : ControllerBase
+public sealed class PaymentWebhookController(
+    PaymentWebhookService webhookService, ILogger<PaymentWebhookController> logger) : ControllerBase
 {
     private const int MaxBodyBytes = 16 * 1024;
 
     /// <summary>
     /// Receives a webhook. <c>200</c> when it was applied now or before, so the gateway stops sending it; <c>401</c> without
-    /// a valid, recent signature; <c>400</c> when it contradicts what the shop knows.
+    /// a valid, recent signature; <c>400</c> when it is not a valid webhook or contradicts what the shop knows; <c>413</c>
+    /// when it is too large.
     /// </summary>
     [HttpPost]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -29,6 +31,7 @@ public sealed class PaymentWebhookController(PaymentWebhookService webhookServic
         // No model binding: the signature covers the raw bytes, so they are read before anything interprets them.
         if (await ReadBodyAsync(cancellationToken) is not { } rawBody)
         {
+            logger.LogWarning("Payment webhook rejected: larger than {MaxBodyBytes} bytes", MaxBodyBytes);
             return Problem(statusCode: StatusCodes.Status413PayloadTooLarge);
         }
 

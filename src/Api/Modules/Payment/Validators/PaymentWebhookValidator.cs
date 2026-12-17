@@ -12,7 +12,8 @@ public sealed class PaymentWebhookValidator : AbstractValidator<PaymentWebhook>
     public PaymentWebhookValidator()
     {
         RuleFor(webhook => webhook.PaymentId).NotEmpty();
-        RuleFor(webhook => webhook.ProviderTransactionId).NotEmpty().MaximumLength(ProviderTransactionIdMaxLength);
+        RuleFor(webhook => webhook.ProviderTransactionId).NotEmpty().MaximumLength(ProviderTransactionIdMaxLength)
+            .Must(id => !id.Any(char.IsControl)); // PostgreSQL cannot store NUL in text
         RuleFor(webhook => webhook.OrderId).NotEmpty();
         RuleFor(webhook => webhook.Status).IsInEnum();
     }

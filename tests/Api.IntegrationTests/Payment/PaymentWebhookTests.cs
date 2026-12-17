@@ -109,7 +109,7 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
         var payment = await StartPaymentAsync(customer, order.Id);
         await ReportAsync(factory, Body(payment.PaymentId, order.Id, order.Total, "Failed"));
 
-        await ReportContradictionAsync(factory, Body(payment.PaymentId, order.Id, order.Total));
+        await ReportRefusedAsync(factory, Body(payment.PaymentId, order.Id, order.Total));
 
         Assert.Equal("PendingPayment", (await GetOrderAsync(customer, order.Id)).Status);
         Assert.Equal(("Failed", false), await StatusOfAsync(order.Id));
@@ -127,11 +127,25 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
         var transactionId = $"TEST-{Guid.NewGuid():N}";
         await ReportAsync(factory, Body(paidPayment.PaymentId, paid.Id, paid.Total, transactionId: transactionId));
 
-        await ReportContradictionAsync(
+        await ReportRefusedAsync(
             factory, Body(pendingPayment.PaymentId, pending.Id, pending.Total, transactionId: transactionId));
 
         Assert.Equal("PendingPayment", (await GetOrderAsync(customer, pending.Id)).Status);
         Assert.Equal(("Pending", true), await StatusOfAsync(pending.Id));
+    }
+
+    [Fact]
+    public async Task Webhook_TransactionIdTheDatabaseCannotStore_Returns400AndChangesNothing()
+    {
+        await using var factory = NewDemoFactory(postgres);
+        using var customer = NewCustomer(factory);
+        var order = await PlaceOrderAsync(factory, customer);
+        var payment = await StartPaymentAsync(customer, order.Id);
+
+        await ReportRefusedAsync(
+            factory, Body(payment.PaymentId, order.Id, order.Total, transactionId: "T\0")); // NUL
+
+        Assert.Equal(("Pending", true), await StatusOfAsync(order.Id));
     }
 
     [Fact]
@@ -143,8 +157,8 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
         var other = await PlaceOrderAsync(factory, customer);
         var payment = await StartPaymentAsync(customer, order.Id);
 
-        await ReportContradictionAsync(factory, Body(Guid.CreateVersion7(), order.Id, order.Total));
-        await ReportContradictionAsync(factory, Body(payment.PaymentId, other.Id, order.Total));
+        await ReportRefusedAsync(factory, Body(Guid.CreateVersion7(), order.Id, order.Total));
+        await ReportRefusedAsync(factory, Body(payment.PaymentId, other.Id, order.Total));
 
         Assert.Equal("PendingPayment", (await GetOrderAsync(customer, order.Id)).Status);
         Assert.Equal("PendingPayment", (await GetOrderAsync(customer, other.Id)).Status);
@@ -177,8 +191,10 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
     public async Task Webhook_SucceededForAnOrderNoLongerPending_RequiresARefund(string status)
     {
         await using var factory = NewDemoFactory(postgres);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
-        var order = await PlaceOrderAsync(factory, customer);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
+        var order = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
         var payment = await StartPaymentAsync(customer, order.Id);
         await SetStatusAsync(postgres.ConnectionString, order.Id, status);
 
@@ -186,14 +202,18 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
 
         Assert.Equal(status, (await GetOrderAsync(customer, order.Id)).Status);
         Assert.Equal(("RefundRequired", false), await StatusOfAsync(order.Id));
+        Assert.Equal(["Active"], await ReadReservationStatusesAsync(postgres.ConnectionString, order.Id)); // only the status was set
+        Assert.Equal((5, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
     }
 
     [Fact]
     public async Task Webhook_SecondPaymentForAPaidOrder_RequiresARefundOfTheSecondOnly()
     {
         await using var factory = NewDemoFactory(postgres);
+        using var admin = factory.CreateApiClientAs(Guid.CreateVersion7(), "Admin");
         using var customer = NewCustomer(factory);
-        var order = await PlaceOrderAsync(factory, customer);
+        var (warehouse, sku) = await InventoryApi.NewStockedSkuAsync(admin, units: 5);
+        var order = await CheckoutAsync(customer, CheckoutBody("Hà Nội", (sku, 2)));
         var first = await StartPaymentAsync(customer, order.Id);
         var second = await StartPaymentAsync(customer, order.Id);
         await ReportAsync(factory, Body(first.PaymentId, order.Id, order.Total));
@@ -203,6 +223,7 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
         Assert.Equal("Paid", (await GetOrderAsync(customer, order.Id)).Status);
         Assert.Equal(["Succeeded", "RefundRequired"], await ReadPaymentStatusesAsync(postgres.ConnectionString, order.Id));
         Assert.Equal(["Committed"], await ReadReservationStatusesAsync(postgres.ConnectionString, order.Id));
+        Assert.Equal((5, 2), await InventoryApi.StockOfAsync(admin, warehouse, sku));
     }
 
     /// <summary>The mock gateway and the endpoint agree on the signature and the body: nothing is faked in between.</summary>
@@ -239,8 +260,8 @@ public sealed class PaymentWebhookTests(PostgresFixture postgres)
         Assert.Empty(await response.Content.ReadAsByteArrayAsync(TestContext.Current.CancellationToken));
     }
 
-    /// <summary>Sends a genuine webhook that contradicts what the shop knows, and expects 400.</summary>
-    private static async Task ReportContradictionAsync(GearnixApiFactory factory, string body)
+    /// <summary>Sends a signed webhook that the shop cannot apply, and expects 400.</summary>
+    private static async Task ReportRefusedAsync(GearnixApiFactory factory, string body)
     {
         var problem = await ProblemResponse.ReadAsync(await PostSignedAsync(factory, body));
         Assert.Equal((HttpStatusCode.BadRequest, "validation_failed"), (problem.Status, problem.Code));
