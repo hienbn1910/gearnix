@@ -39,6 +39,13 @@ public sealed class WarehouseRepository(AppDbContext dbContext)
             .Where(w => codes.Contains(w.Code))
             .ToDictionaryAsync(w => w.Code, w => w.Id, cancellationToken);
 
+    /// <summary>The codes of these warehouses, by id, in one query.</summary>
+    public async Task<Dictionary<Guid, string>> GetCodesByIdsAsync(
+        IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await dbContext.Warehouses.AsNoTracking()
+            .Where(w => ids.Contains(w.Id))
+            .ToDictionaryAsync(w => w.Id, w => w.Code, cancellationToken);
+
     /// <summary>Which of these warehouse codes already exist, in one query.</summary>
     public async Task<HashSet<string>> GetExistingCodesAsync(
         IReadOnlyCollection<string> codes, CancellationToken cancellationToken) =>

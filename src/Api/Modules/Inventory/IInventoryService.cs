@@ -63,6 +63,10 @@ public interface IInventoryService
     Task<IReadOnlyList<CandidateWarehouse>> GetCandidateWarehousesAsync(
         IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken);
 
+    /// <summary>The code of each given warehouse, active or not, in one query; unknown ids are missing from the result.</summary>
+    Task<IReadOnlyDictionary<Guid, string>> GetWarehouseCodesAsync(
+        IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken);
+
     /// <summary>One page of the stock overview: stock items with exact quantities, least available first.</summary>
     Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
         StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken);

@@ -1,5 +1,7 @@
 using Gearnix.Api.Common.Errors;
+using Gearnix.Api.Common.Paging;
 using Gearnix.Api.Modules.Ordering.Dtos;
+using Gearnix.Api.Modules.Ordering.Entities;
 
 namespace Gearnix.Api.Modules.Ordering;
 
@@ -22,4 +24,11 @@ public interface IOrderingService
     /// </summary>
     /// <exception cref="InvalidOperationException">No transaction is open.</exception>
     Task<bool> MarkPaidAsync(Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// One page of every customer's orders in <paramref name="status"/>, for staff only. <c>Paid</c> and <c>Shipped</c>
+    /// orders wait for staff, so the oldest comes first; in any other status the newest does.
+    /// </summary>
+    Task<PagedResponse<OrderView>> GetOrdersAsync(
+        OrderStatus status, PageRequest page, CancellationToken cancellationToken);
 }

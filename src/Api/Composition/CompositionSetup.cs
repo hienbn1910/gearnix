@@ -6,6 +6,7 @@ public static class CompositionSetup
     public static IServiceCollection AddComposition(this IServiceCollection services)
     {
         services.AddScoped<StockViewsService>();
+        services.AddScoped<OrderViewsService>();
         return services;
     }
 }

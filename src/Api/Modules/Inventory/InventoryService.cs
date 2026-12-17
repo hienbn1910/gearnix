@@ -9,6 +9,7 @@ namespace Gearnix.Api.Modules.Inventory;
 public sealed class InventoryService(
     StockRepository stock,
     ReservationRepository reservations,
+    WarehouseRepository warehouses,
     TimeProvider timeProvider,
     ILogger<InventoryService> logger) : IInventoryService
 {
@@ -142,6 +143,12 @@ public sealed class InventoryService(
     public Task<IReadOnlyList<CandidateWarehouse>> GetCandidateWarehousesAsync(
         IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
         stock.GetWarehousesHoldingEverySkuAsync(skuIds, cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, string>> GetWarehouseCodesAsync(
+        IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken) =>
+        warehouseIds.Count == 0
+            ? new Dictionary<Guid, string>()
+            : await warehouses.GetCodesByIdsAsync(warehouseIds, cancellationToken);
 
     public async Task<PagedResponse<StockItemView>> GetStockOverviewAsync(
         StockOverviewFilter filter, PageRequest page, CancellationToken cancellationToken)

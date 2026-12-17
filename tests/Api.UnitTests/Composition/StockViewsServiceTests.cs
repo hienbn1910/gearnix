@@ -55,6 +55,10 @@ public sealed class StockViewsServiceTests
             IReadOnlyCollection<Guid> skuIds, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyDictionary<Guid, string>> GetWarehouseCodesAsync(
+            IReadOnlyCollection<Guid> warehouseIds, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<KeysetResponse<StockMovementView>> GetLedgerAsync(
             Guid skuId, Guid warehouseId, LedgerCursor? after, int pageSize, CancellationToken cancellationToken) =>
             throw new NotSupportedException();

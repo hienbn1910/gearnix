@@ -55,6 +55,27 @@ public sealed class OrderRepository(AppDbContext dbContext)
     }
 
     /// <summary>
+    /// One page of all customers' orders in this status, by creation time; the (status, created_at) index serves both
+    /// directions. The id breaks ties, as in <see cref="ListOwnPageAsync"/>. For staff only.
+    /// </summary>
+    public async Task<(IReadOnlyList<OrderView> Items, int TotalCount)> ListPageAsync(
+        OrderStatus status, bool oldestFirst, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = dbContext.Orders.AsNoTracking().Where(o => o.Status == status);
+        var totalCount = await query.CountAsync(cancellationToken);
+        var sorted = oldestFirst
+            ? query.OrderBy(o => o.CreatedAt).ThenBy(o => o.Id)
+            : query.OrderByDescending(o => o.CreatedAt).ThenByDescending(o => o.Id);
+        var items = await sorted
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(o => new OrderView(o.Id, o.OrderNumber, o.Status, o.CustomerId, o.WarehouseId,
+                dbContext.OrderLines.Count(l => l.OrderId == o.Id), o.Total, o.CreatedAt))
+            .ToListAsync(cancellationToken);
+        return (items, totalCount);
+    }
+
+    /// <summary>
     /// The order with this id if it belongs to <paramref name="customerId"/>, else <c>null</c>: ownership is part of the
     /// query, so another customer's order is never loaded. One SQL statement, lines included; <c>ServerNow</c> is left
     /// for the caller to set.

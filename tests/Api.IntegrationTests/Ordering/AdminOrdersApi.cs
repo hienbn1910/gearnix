@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 
+using Gearnix.Api.IntegrationTests.Catalog;
 using Gearnix.Api.IntegrationTests.Infrastructure;
 using Gearnix.Api.IntegrationTests.Payment;
 
@@ -17,6 +18,15 @@ internal static class AdminOrdersApi
 
     public static HttpClient NewStaff(GearnixApiFactory factory, Guid? staffId = null) =>
         factory.CreateApiClientAs(staffId ?? Guid.CreateVersion7(), "WarehouseStaff");
+
+    /// <summary>GET /api/admin/orders with this query string, expecting a page (200).</summary>
+    public static async Task<PageBody<StaffOrderItemBody>> ListStaffOrdersAsync(HttpClient client, string query)
+    {
+        var response = await client.GetAsync($"{AdminOrdersUrl}?{query}", Token);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await response.Content.ReadFromJsonAsync<PageBody<StaffOrderItemBody>>(Token)
+            ?? throw new InvalidOperationException("Empty order page body.");
+    }
 
     /// <summary>POST /api/admin/orders/{id}/ship.</summary>
     public static Task<HttpResponseMessage> PostShipAsync(HttpClient client, Guid orderId) =>
@@ -57,3 +67,13 @@ internal static class AdminOrdersApi
 }
 
 internal sealed record OrderStatusBody(Guid Id, string Status, DateTimeOffset UpdatedAt);
+
+internal sealed record StaffOrderItemBody(
+    Guid Id,
+    string OrderNumber,
+    string Status,
+    string? CustomerName,
+    string WarehouseCode,
+    int ItemCount,
+    decimal Total,
+    DateTimeOffset CreatedAt);
