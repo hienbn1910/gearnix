@@ -10,6 +10,7 @@ public static class OrderingSetup
         services.AddScoped<CheckoutService>();
         services.AddScoped<OrderService>();
         services.AddScoped<OrderExpiryService>();
+        services.AddHostedService<OrderExpiryJob>();
         services.AddScoped<IOrderingService, OrderingService>();
         services.AddOptions<OrderingOptions>()
             .BindConfiguration(OrderingOptions.SectionName)
