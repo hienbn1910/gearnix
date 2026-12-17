@@ -92,7 +92,7 @@ kiểm tra tương thích build PC, thu cũ đổi mới, trả góp, hóa đơn
 | Tài liệu API | Microsoft.AspNetCore.OpenApi + Scalar | |
 | Cache | HybridCache (trong bộ nhớ, một instance) | Không dùng Redis (ngoài phạm vi) |
 | Rate limiting | Rate limiter có sẵn của ASP.NET Core | |
-| Job nền | `BackgroundService` + `PeriodicTimer` | Giải phóng hàng giữ quá hạn |
+| Job nền | `BackgroundService` + `PeriodicTimer` | Giải phóng hàng giữ quá hạn, hoàn tiền |
 | Frontend | React + TypeScript + Vite | Hai app: `storefront` và `admin` |
 | Thư viện frontend | React Router, TanStack Query, Tailwind CSS, Zod | Zod chỉ dùng cho form |
 | Kiểu dữ liệu API | openapi-typescript | Sinh từ tài liệu OpenAPI của backend |
@@ -862,7 +862,7 @@ Dự án giả định **chỉ có một instance API**. Bảng dưới liệt k
 |---|---|---|
 | Cache trong bộ nhớ | Xóa cache ở một instance không lan tới các instance khác | Dùng Redis làm cache chung, hoặc thời gian hết hạn rất ngắn |
 | Rate limiter | Mỗi instance đếm riêng | Rate limiter dựa trên Redis, hoặc giới hạn ở proxy/gateway |
-| Job hết hạn | Chạy trên mọi instance | Vốn đã an toàn (cập nhật có điều kiện); thêm `FOR UPDATE SKIP LOCKED` để tránh làm trùng việc |
+| Job hết hạn và job hoàn tiền | Chạy trên mọi instance | Vốn đã an toàn (cập nhật có điều kiện; hoàn tiền lặp lại có cùng mã giao dịch); thêm `FOR UPDATE SKIP LOCKED` để tránh làm trùng việc |
 | Khóa Data Protection | — | Đã dùng chung qua database |
 | Hàng đợi của cổng giả lập | Nằm trong bộ nhớ; mất khi khởi động lại | Chấp nhận được với bản giả lập |
 

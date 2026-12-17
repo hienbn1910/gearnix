@@ -93,7 +93,7 @@ e-invoices, email sending, Kubernetes.
 | API documentation | Microsoft.AspNetCore.OpenApi + Scalar | |
 | Caching | HybridCache (in-memory, single instance) | No Redis (non-goal) |
 | Rate limiting | ASP.NET Core built-in rate limiter | |
-| Background jobs | `BackgroundService` + `PeriodicTimer` | Reservation expiry |
+| Background jobs | `BackgroundService` + `PeriodicTimer` | Reservation expiry, refunds |
 | Frontend | React + TypeScript + Vite | Two apps: `storefront` and `admin` |
 | Frontend libraries | React Router, TanStack Query, Tailwind CSS, Zod | Zod for forms only |
 | API types | openapi-typescript | Generated from the backend OpenAPI document |
@@ -863,7 +863,7 @@ The project assumes **a single API instance**. The table lists what would break 
 |---|---|---|
 | In-memory cache | Invalidation on one instance does not reach the others | Redis as a shared cache, or a very short expiry |
 | Rate limiter | Each instance counts separately | A Redis-backed limiter, or limiting at the proxy/gateway |
-| Expiry job | Runs on every instance | Already safe (conditional updates); add `FOR UPDATE SKIP LOCKED` to avoid duplicate work |
+| Expiry and refund jobs | Run on every instance | Already safe (conditional updates; a repeated refund has the same transaction id); add `FOR UPDATE SKIP LOCKED` to avoid duplicate work |
 | Data Protection keys | — | Already shared through the database |
 | Mock gateway queue | In memory; lost on restart | Acceptable for a mock |
 
