@@ -55,8 +55,8 @@ Requirements: [.NET SDK 10](https://dotnet.microsoft.com/download), Docker with 
    dotnet run --project src/Api -- seed
    ```
 
-6. Set the secret that signs payment webhooks (any random value of at least 32 characters); the API does not start in
-   Development without it. Then run the API and check it:
+6. Set the secret that signs payment webhooks (any random value of at least 32 characters); the API does not start
+   without it. Then run the API and check it:
 
    ```bash
    dotnet user-secrets set "Payment:WebhookSecret" "$(openssl rand -hex 32)" --project src/Api

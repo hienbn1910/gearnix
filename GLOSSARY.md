@@ -57,7 +57,7 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **Payment** | One attempt to pay for an order; an order can have several. Statuses `Pending`, `Succeeded`, `Failed`, `RefundRequired`, `Refunded` | transaction |
 | **Webhook** | HTTP call from the (mock) payment gateway reporting a payment result | callback |
 | **Mock gateway** | The simulated external payment provider (Dev/Demo only). It reports results to the shop only through webhooks | fake payment |
-| **Settle** | The mock gateway deciding a payment's outcome, `Succeeded` or `Failed`; done once per payment. The payment's own status changes only when the webhook is handled | complete, confirm |
+| **Settle** | Giving a payment its outcome; done once per payment. The mock gateway settles it first, as `Succeeded` or `Failed`; the shop settles its own payment only when it handles the webhook, as `Succeeded`, `Failed` or `RefundRequired` | complete, confirm |
 
 ## People
 

@@ -42,7 +42,8 @@ public sealed class GearnixApiFactory(
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
             new Dictionary<string, string?>
             {
-                // Required where the mock gateway is enabled (Development, Demo); a test can override them.
+                // A test can override both. The URL is required where the mock gateway is enabled (Development, Demo),
+                // the secret in every environment.
                 ["MockGateway:WebhookUrl"] = WebhookUrl,
                 ["Payment:WebhookSecret"] = WebhookSecret,
             }

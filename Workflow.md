@@ -522,14 +522,18 @@ which is exactly why the webhook handler must be idempotent.
 
 **Webhook handling**
 
-1. Verify the signature with a constant-time comparison and reject timestamps older than 5 minutes (replay protection)
-   → `401`, logged as a warning.
-2. Deduplicate by `ProviderTransactionId` (unique). If it was already processed → `200`, no further action.
-3. Load the payment by `paymentId`. It must exist and belong to `orderId`; otherwise → `400`, logged as a warning.
-   Set its `ProviderTransactionId`.
+1. Verify the signature over the raw body with a constant-time comparison and reject timestamps more than 5 minutes away from
+   now, older or ahead (replay protection) → `401`, always the same answer; the reason is logged as a warning.
+   A signed body that is not a valid webhook → `400`.
+2. Load the payment by `paymentId`. It must exist and belong to `orderId`; otherwise → `400`, logged as a warning.
+3. In one transaction, settle the payment with a conditional update on `Pending` that also sets its `ProviderTransactionId`.
+   If it changes no row, the payment was settled before: the same `ProviderTransactionId` is a duplicate → `200`, no further
+   action; a different one → `400`, logged as a warning.
 4. The amount must equal the order total. Otherwise → payment `Failed`, logged as a warning.
-5. `Succeeded` and the order is still `PendingPayment` → order `Paid`, reservations `Committed`.
-6. `Succeeded` but the order is already `Expired` or `Cancelled` → payment `RefundRequired`, then a mock refund → `Refunded`.
+5. `Succeeded` and the order is still `PendingPayment` → order `Paid`, reservations `Committed`, in the same transaction. This
+   also applies when the deadline has passed but the expiry job has not reached the order: its units are still reserved.
+6. `Succeeded` but the order is no longer `PendingPayment` (`Expired`, `Cancelled`, or already paid by another payment)
+   → payment `RefundRequired`, logged as a warning; order and stock unchanged. Then a mock refund → `Refunded` (W4-03).
 7. `Failed` → payment `Failed`. The order stays `PendingPayment` until it expires, and the customer may retry.
 
 A customer who retries after a failed payment creates a new payment row, so one order can have several payments.
@@ -645,7 +649,7 @@ category tree is small, created by hand and needed whole for the storefront menu
 | GET | `/orders/{id}` | Customer | Own order only; otherwise `404` |
 | POST | `/orders/{id}/cancel` | Customer | Own order, `PendingPayment` only; returns the order detail |
 | POST | `/orders/{id}/payments` | Customer | Own order, `PendingPayment` and before its payment deadline, otherwise `409 invalid_status`; each call creates a new `Pending` payment; `201` with the payment id and the payment page URL; `503` where no gateway is enabled |
-| POST | `/payments/webhook` | Anonymous + signature | |
+| POST | `/payments/webhook` | Anonymous + signature | Called by the payment gateway (§7.9); no CSRF header; body at most 16 KB, otherwise `413`; `200` without a body, also for a duplicate |
 | POST | `/mock-gateway/payments/{paymentId}/simulate` | Customer; Development/Demo only | `{ outcome, duplicate, delaySeconds }` (`delaySeconds` 0–300); own payment only, otherwise `404`; `202`; a payment already settled → `409 invalid_status` |
 | GET/POST/PUT | `/admin/categories[...]` | Admin | |
 | GET/POST/PUT | `/admin/products[...]`, `/admin/products/{id}/skus[...]` | Admin | Invalidates the catalog cache |
@@ -669,10 +673,11 @@ category tree is small, created by hand and needed whole for the storefront menu
 | `200` / `201` | Success |
 | `202` | Accepted; the work happens later (mock gateway only) |
 | `400` | Validation error |
-| `401` | Not signed in |
+| `401` | Not signed in; on the webhook: no valid, recent signature |
 | `403` | Wrong role (or missing CSRF header, §11.5) |
 | `404` | Not found, or not owned by the caller |
 | `409` | Business conflict (out of stock, invalid status) |
+| `413` | Request body too large (webhook only) |
 | `429` | Rate limited |
 
 Every error is a ProblemDetails response with a stable `code` and the request's `traceId`.
@@ -781,7 +786,7 @@ These are **targets to verify, not measured results**. After the first k6 run, a
 | Expiry job crashes or server restarts | All state is in the database; the next run continues |
 | Shutdown during a job run | `CancellationToken` is honored; one transaction per order |
 | Database unavailable | `/api/health/ready` reports unhealthy; the API returns `503` ProblemDetails; the app still starts (no database work at startup, except that Data Protection tries to load its keys and only logs an error, ADR 0004) |
-| Deadlock or serialization failure (`40P01`, `40001`) | Retry the whole transaction up to 3 times with a short random delay (checkout, cancellation, shipment, expiry) |
+| Deadlock or serialization failure (`40P01`, `40001`) | Retry the whole transaction up to 3 times with a short random delay (checkout, cancellation, payment webhook, shipment, expiry) |
 | Disk full | Prevented by log rotation and backup retention (§11.6) |
 | Bad deployment | Redeploy the previous image tag (§11.6) |
 
@@ -815,7 +820,7 @@ These are **targets to verify, not measured results**. After the first k6 run, a
 | Identity | Password ≥ 8 characters; 15-minute lockout after 5 failed sign-ins; the error message is always "email or password is incorrect" |
 | Reverse proxy | Forwarded Headers middleware, trusting only the Caddy container, so the real client IP (for rate limiting and logs) and HTTPS scheme are used. Without it, all users would share Caddy's IP and a single rate limit. |
 | Security headers (set in Caddy) | HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, a basic Content-Security-Policy |
-| Webhook | Signature + timestamp + constant-time comparison (§7.9) |
+| Webhook | Signature + timestamp + constant-time comparison (§7.9); the secret is required in every environment, so nothing is ever checked against an empty key |
 | Secrets | user-secrets in development; on the VPS, environment variables from a `.env` file (permission 600, not in git) |
 | Dependencies | CI runs `dotnet list package --vulnerable` and `npm audit --audit-level=high`; Dependabot is enabled |
 | Public demo | Rate limits on; a spending limit set at the AI provider (bonus B1) |
@@ -977,7 +982,7 @@ Every task follows the full process in `Rule.md` §1.
 - A task is done when its pull request (`Closes #14`) is merged. The last commit of that pull request ticks it here and in
   `Workflow.vi.md`, so the tick reaches `main` together with the work.
 
-**Current phase:** Week 4 — in progress (next: W4-02)
+**Current phase:** Week 4 — in progress (next: W4-03)
 
 ### Week 1 — Foundation and Catalog
 
@@ -1032,7 +1037,7 @@ Every task follows the full process in `Rule.md` §1.
 
 - [x] **W4-01** (#81) Start payment + mock gateway (Development/Demo only, HTTP only, background sender with retries,
   ownership check) + mock payment page with status polling.
-- [ ] ⭐ **W4-02** Payment webhook: timestamped signature, deduplication, amount check, mark paid; test C3.
+- [x] ⭐ **W4-02** (#84) Payment webhook: timestamped signature, deduplication, amount check, mark paid; test C3.
 - [ ] ⭐ **W4-03** Reservation expiry background job; late payment → `RefundRequired` → `Refunded`; test C4.
 - [ ] **W4-04** Shipment and completion (WarehouseStaff); test C5.
 - [ ] **W4-05** Vietnamese search: normalization, trigram index, filters.
@@ -1167,6 +1172,7 @@ ADRs to write (no later than when the related task is done):
 | 2026-12-15 | A task is ticked by the last commit of its own pull request instead of by a separate one after the merge (§14, `CLAUDE.md` §6 and §14) | Project owner |
 | 2026-12-16 | Storefront cart and orders design (W3-07, §12.1): add to cart adds to the existing quantity; unavailable lines are not sent, out-of-stock lines are warned about but sent; the idempotency key is reused while the request is unchanged; city suggestions; cancellation asks for confirmation | Project owner |
 | 2026-12-16 | Start payment and mock gateway design (W4-01): the gateway is given the payment's data when it starts and keeps it in memory for 24 hours; every start creates a new payment; overdue orders are refused; a payment is settled once; `simulate` answers `202`; delay 0–300 seconds; each delivery attempt is signed again (§7.9, §9); what the payment page shows (§12.1); delivered as two PRs under one issue (#81) | Project owner |
+| 2026-12-16 | Payment webhook design (W4-02): the payment is settled by one conditional update that also detects duplicates; a second successful payment for a paid order → `RefundRequired`; an overdue order still `PendingPayment` is accepted; a settled payment with a different `ProviderTransactionId` → `400`; timestamps ahead of now are limited too; the webhook secret is required in every environment; payment webhook added to the deadlock-retry list (§7.9, §9, §11.3, §11.5) (#84) | Project owner |
 ---
 
 ## 20. Open questions

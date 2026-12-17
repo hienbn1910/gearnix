@@ -90,6 +90,28 @@ internal static class PaymentApi
 
         return payments;
     }
+
+    /// <summary>The statuses of the order's payments, oldest first.</summary>
+    public static async Task<List<string>> ReadPaymentStatusesAsync(string connectionString, Guid orderId) =>
+        (await ReadPaymentsAsync(connectionString, orderId)).Select(payment => payment.Status).ToList();
+
+    /// <summary>The statuses of the order's reservations: no endpoint shows them.</summary>
+    public static async Task<List<string>> ReadReservationStatusesAsync(string connectionString, Guid orderId)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync(Token);
+        await using var command = new NpgsqlCommand(
+            "SELECT status FROM stock_reservations WHERE order_id = @id ORDER BY sku_id", connection);
+        command.Parameters.AddWithValue("id", orderId);
+        await using var reader = await command.ExecuteReaderAsync(Token);
+        var statuses = new List<string>();
+        while (await reader.ReadAsync(Token))
+        {
+            statuses.Add(reader.GetString(0));
+        }
+
+        return statuses;
+    }
 }
 
 internal sealed record StartedPaymentBody(Guid PaymentId, string PaymentUrl);

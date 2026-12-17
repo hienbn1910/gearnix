@@ -17,4 +17,15 @@ public sealed class WebhookSignatureTests
 
         Assert.Equal(expected, signature);
     }
+
+    [Theory]
+    [InlineData("7e3aa3841562d0fb36ee6b54e10c8a5d69405cc4fa9e063910df4fc9b0f59eae", true)]
+    [InlineData("7e3aa3841562d0fb36ee6b54e10c8a5d69405cc4fa9e063910df4fc9b0f59eaf", false)] // last character
+    [InlineData("7e3aa3841562d0fb", false)] // only the beginning
+    [InlineData("", false)]
+    public void IsValid_KnownInput_AcceptsOnlyTheWholeSignature(string signature, bool expected)
+    {
+        Assert.Equal(expected, WebhookSignature.IsValid(
+            "a-known-secret", "1700000000", Encoding.UTF8.GetBytes("""{"status":"Succeeded"}"""), signature));
+    }
 }

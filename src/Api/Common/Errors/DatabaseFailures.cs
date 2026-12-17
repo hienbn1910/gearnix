@@ -35,10 +35,11 @@ public static class DatabaseFailures
 
     /// <summary>
     /// True when a save failed because it would break the named unique index (SQLSTATE 23505), e.g. two requests
-    /// inserting the same SKU code at the same moment. EF Core wraps the Npgsql exception in a DbUpdateException.
+    /// inserting the same SKU code at the same moment. SaveChanges wraps the Npgsql exception in a DbUpdateException, while
+    /// ExecuteUpdate and raw SQL throw it as it is, so both are checked.
     /// </summary>
     public static bool IsUniqueViolation(Exception exception, string indexName) =>
-        exception.InnerException is PostgresException
+        (exception as PostgresException ?? exception.InnerException as PostgresException) is
         {
             SqlState: PostgresErrorCodes.UniqueViolation,
         } postgres

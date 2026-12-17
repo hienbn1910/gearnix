@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 
 using Gearnix.Api.IntegrationTests.Infrastructure;
@@ -193,7 +191,5 @@ public sealed class MockGatewayTests(PostgresFixture postgres)
         clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The signature as Workflow.md §7.9 defines it: HMAC-SHA256 of "{timestamp}.{rawBody}".</summary>
-    private static string SignatureOf(ReceivedWebhook webhook) => Convert.ToHexStringLower(HMACSHA256.HashData(
-        Encoding.UTF8.GetBytes(GearnixApiFactory.WebhookSecret),
-        Encoding.UTF8.GetBytes($"{webhook.Timestamp}.{webhook.Body}")));
+    private static string SignatureOf(ReceivedWebhook webhook) => WebhookApi.Sign(webhook.Timestamp, webhook.Body);
 }

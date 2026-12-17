@@ -13,4 +13,13 @@ public interface IOrderingService
     /// </summary>
     Task<Result<OrderForPayment>> GetOrderForPaymentAsync(
         Guid customerId, Guid orderId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks the order <c>Paid</c> and commits its reservations, so its units are never released by expiry. Returns
+    /// <c>false</c>, and changes nothing, when the order is not <c>PendingPayment</c> any more (or does not exist). The
+    /// payment deadline is not checked: while the order is still pending, its units are still reserved.
+    /// <para>Runs inside the caller's transaction, because the payment must change together with the order.</para>
+    /// </summary>
+    /// <exception cref="InvalidOperationException">No transaction is open.</exception>
+    Task<bool> MarkPaidAsync(Guid orderId, CancellationToken cancellationToken);
 }
