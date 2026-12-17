@@ -54,6 +54,8 @@ Updated during `/grill-with-docs` sessions. Business rules behind each term: `Wo
 | **Snapshot** | Price/name copied into an order line at checkout | |
 | **Payment deadline** | `orders.ExpiresAt`; after it an unpaid order becomes `Expired` | timeout (in UI text) |
 | **Expire** | What the expiry job does to an unpaid order past its payment deadline: the order becomes `Expired` and its reservations are released. Until then the order is only **overdue** and can still be paid by a payment already started, or cancelled | time out |
+| **Ship (an order)** | What Warehouse staff do to a `Paid` order when it leaves the warehouse: the order becomes `Shipped` and its reservations ship, so `OnHand` and `Reserved` go down and the ledger gets one `Shipment` movement per order line | deliver, dispatch |
+| **Complete (an order)** | What Warehouse staff do to a `Shipped` order once it was delivered (simulated): the order becomes `Completed`. No stock effect | close, finish |
 | **Idempotency key** | Client-generated key that makes repeating a checkout safe | request id |
 | **Payment** | One attempt to pay for an order; an order can have several. Statuses `Pending`, `Succeeded`, `Failed`, `RefundRequired`, `Refunded` | transaction |
 | **Refund** | Returning the money of a `RefundRequired` payment through the gateway, done by the refund job; the payment is then `Refunded` | chargeback, return |

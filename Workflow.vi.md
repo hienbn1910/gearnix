@@ -141,8 +141,8 @@ hoạt động mà không cần cấu hình cross-site. Khi dev, proxy của Vit
 |---|---|---|
 | **Identity** | Người dùng, vai trò, đăng nhập | `ICurrentUser` (id, vai trò); `IIdentityService.GetUserNamesAsync(ids)` (W2-05) |
 | **Catalog** | Danh mục, sản phẩm, SKU, giá, tìm kiếm | `ICatalogService`: `GetSkusForCheckoutAsync(ids)` (W3-01, checkout dùng lại), `GetSkuSummariesAsync(ids)` (W2-05) |
-| **Inventory** | Kho, tồn kho, sổ biến động, giữ hàng | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetCandidateWarehousesAsync` (W3-03), `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05) |
-| **Ordering** | Giỏ hàng, đơn hàng, dòng đơn, máy trạng thái đơn | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync` |
+| **Inventory** | Kho, tồn kho, sổ biến động, giữ hàng | `IInventoryService`: `TryReserveAsync`, `ReleaseAsync`, `CommitAsync`, `ShipAsync`, `GetCandidateWarehousesAsync` (W3-03), `GetStockStatusAsync`, `GetStockOverviewAsync`, `GetLedgerAsync` (W2-05), `GetWarehouseCodesAsync(ids)` (W4-04) |
+| **Ordering** | Giỏ hàng, đơn hàng, dòng đơn, máy trạng thái đơn | `IOrderingService`: `MarkPaidAsync`, `GetOrderForPaymentAsync`, `GetOrdersAsync`, `GetOrderAsync` (W4-04, màn hình cho nhân viên) |
 | **Payment** | Thanh toán, xử lý webhook, cổng thanh toán giả lập | — |
 
 ### 5.3 Quy tắc phụ thuộc
@@ -152,13 +152,13 @@ Ordering ──► Catalog     (giá, thông tin SKU)
 Ordering ──► Inventory   (giữ / trả / xuất hàng)
 Payment  ──► Ordering    (đánh dấu đơn đã thanh toán)
 Catalog  ──► Inventory   (trạng thái tồn kho cho trang sản phẩm, W2-06)
-Composition ─► Inventory, Catalog, Identity   (màn hình admin chỉ đọc, ADR 0011)
+Composition ─► Ordering, Inventory, Catalog, Identity   (màn hình admin chỉ đọc, ADR 0011)
 Inventory ─► Catalog     (chỉ khóa ngoại trong database: stock item tham chiếu SKU; không bao giờ gọi service, ADR 0010)
 ```
 
 - **Không có phụ thuộc vòng.** Inventory không bao giờ phụ thuộc Ordering; nó chỉ lưu tham chiếu (`ReferenceType`, `ReferenceId`).
 - **Composition** (`src/Api/Composition/`, ADR 0011) dựng các màn hình chỉ đọc cần dữ liệu của nhiều module, như tổng
-  quan tồn kho và sổ kho. Nó chỉ gọi interface service của các module, lấy thêm dữ liệu một lần cho mỗi trang, và không
+  quan tồn kho, sổ kho và các màn hình đơn hàng của nhân viên. Nó chỉ gọi interface service của các module, lấy thêm dữ liệu một lần cho mỗi trang, và không
   có transaction, không có `DbContext`, không có luật nghiệp vụ. Không module nào gọi nó.
 - Các module chỉ gọi nhau qua các service interface công khai ở trên (`Rule.md` §2).
 - **Transaction có thể trải qua nhiều module.** Vì mọi module dùng chung một `AppDbContext`, một service có thể mở
@@ -619,7 +619,13 @@ Kiểm tra các dòng → transaction { với mỗi dòng: tạo hoặc cập nh
 ### 8.5 Xuất kho — `POST /api/admin/orders/{id}/ship`
 
 Transaction { cập nhật trạng thái có điều kiện `Paid → Shipped` → với mỗi reservation: `OnHand -= q`, `Reserved -= q`,
-thêm biến động `Shipment`, chuyển reservation sang `Shipped` } → `200`.
+thêm biến động `Shipment`, chuyển reservation sang `Shipped` } → `200`. Giờ của biến động được lấy sau khi đã khóa stock
+item, giống nhập kho và điều chỉnh, nên sổ kho đọc theo thời gian khớp với `OnHandAfter`. Nếu cập nhật không đổi dòng nào
+thì không xuất gì: đơn không tồn tại → `404`; trạng thái khác, kể cả đã `Shipped` → `409 invalid_status`. Đơn `Paid` mà
+không có reservation `Committed` là dữ liệu hỏng: hủy toàn bộ và request lỗi `500`.
+
+**Hoàn tất** (`POST /api/admin/orders/{id}/complete`) là một cập nhật có điều kiện `Shipped → Completed`, cùng các lỗi trên
+và không ảnh hưởng tồn kho.
 
 ### 8.6 Khách hủy đơn — `POST /api/orders/{id}/cancel`
 
@@ -663,9 +669,10 @@ danh mục nhỏ, do Admin tạo bằng tay, và menu storefront cần cả cây
 | POST | `/admin/stock/receipts` | WarehouseStaff, Admin | |
 | POST | `/admin/stock/adjustments` | Admin | Bắt buộc có lý do |
 | GET | `/admin/stock/movements` | WarehouseStaff, Admin | Sổ kho của một stock item (bắt buộc `skuId` và `warehouseId`), mới nhất trước; phân trang keyset (`cursor`) |
-| GET | `/admin/orders` | WarehouseStaff, Admin | Lọc theo trạng thái |
-| POST | `/admin/orders/{id}/ship` | WarehouseStaff | Chỉ đơn `Paid`; Admin không được (tách nhiệm vụ, §3) |
-| POST | `/admin/orders/{id}/complete` | WarehouseStaff | Chỉ đơn `Shipped`; Admin không được (§3) |
+| GET | `/admin/orders` | WarehouseStaff, Admin | Bắt buộc có `status`; phân trang theo số trang; `Paid` và `Shipped` (đang chờ nhân viên) cũ nhất trước, trạng thái khác mới nhất trước; kèm tên khách và mã kho (ADR 0011) |
+| GET | `/admin/orders/{id}` | WarehouseStaff, Admin | Dòng đơn, thông tin giao hàng, kho và thời điểm của từng lần đổi trạng thái (ADR 0011) |
+| POST | `/admin/orders/{id}/ship` | WarehouseStaff | Chỉ đơn `Paid`; Admin không được (tách nhiệm vụ, §3); trả về `{ id, status, updatedAt }` |
+| POST | `/admin/orders/{id}/complete` | WarehouseStaff | Chỉ đơn `Shipped`; Admin không được (§3); trả về `{ id, status, updatedAt }` |
 | GET | `/health/live` | Anonymous | Đường dẫn đầy đủ `/api/health/live`. Tiến trình đang chạy (Docker healthcheck); không bao giờ đụng tới database |
 | GET | `/health/ready` | Anonymous | Đường dẫn đầy đủ `/api/health/ready`. Kết nối được database: `200`, ngược lại `503`; kiểm tra tối đa 3 giây (giám sát uptime, kiểm tra khi deploy) |
 | POST | `/assistant/chat` | Customer | **Điểm cộng B1**; có rate limit; bật/tắt bằng feature flag |
@@ -896,7 +903,7 @@ Mọi request thay đổi dữ liệu đều gửi header `X-CSRF: 1`, cài mộ
 | Form nhập kho | WarehouseStaff, Admin |
 | Form điều chỉnh tồn kho | Admin |
 | Sổ biến động (theo SKU/kho) | WarehouseStaff, Admin |
-| Danh sách đơn kèm thao tác Xuất kho / Hoàn tất | WarehouseStaff, Admin |
+| Danh sách đơn theo trạng thái, mở sẵn ở `Paid`; trang đơn có dòng đơn, thông tin giao hàng và link sang sổ kho; thao tác Xuất kho / Hoàn tất chỉ cho WarehouseStaff | WarehouseStaff, Admin |
 
 Trang được hiển thị theo vai trò: nhân viên kho thấy Tồn kho và Nhập kho, trang đầu tiên là tổng quan tồn kho; Admin thấy mọi trang, trang đầu tiên là Sản phẩm. Trang không thuộc vai trò của người dùng thì hiện thông báo không có quyền (API vẫn kiểm tra mọi request).
 
@@ -941,7 +948,7 @@ chạy song song không tốn thời gian băm mật khẩu. Một vài test dù
 | **C2** | 50 lượt đặt hàng song song cùng một `Idempotency-Key` | Đúng 1 đơn |
 | **C3** | Cùng một webhook thành công gửi song song 10 lần | 1 payment được áp dụng; đơn chuyển `Paid` một lần |
 | **C4** | Job hết hạn và webhook thành công tranh nhau trên cùng một đơn | Chỉ một trong hai: `Paid` hoặc `Expired`; tồn kho nhất quán; thanh toán trễ → `RefundRequired` |
-| **C5** | Ngẫu nhiên nhiều thao tác: nhập kho, điều chỉnh, đặt hàng, hủy, xuất kho | Với mọi dòng tồn kho: `SUM(QuantityDelta) == OnHand` và `0 <= Reserved <= OnHand` |
+| **C5** | Ngẫu nhiên nhiều thao tác: nhập kho, điều chỉnh, đặt hàng, thanh toán, hủy, xuất kho, hoàn tất | Với mọi dòng tồn kho: `SUM(QuantityDelta) == OnHand` và `0 <= Reserved <= OnHand` |
 
 C1 dùng 200 request để chạy được trên CI; phiên bản 1.000 người dùng chạy bằng k6 (`L2-flash-buy.js`).
 
@@ -1043,7 +1050,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
   kiểm tra quyền sở hữu) + trang thanh toán giả lập có polling trạng thái.
 - [x] ⭐ **W4-02** (#84) Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
 - [x] ⭐ **W4-03** (#86) Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
-- [ ] **W4-04** Xuất kho và hoàn tất đơn (WarehouseStaff); test C5.
+- [ ] **W4-04** (#88) Xuất kho và hoàn tất đơn (WarehouseStaff), kèm danh sách đơn và trang đơn cho nhân viên; test C5.
 - [ ] **W4-05** Tìm kiếm tiếng Việt: chuẩn hóa, trigram index, bộ lọc.
 - [ ] **W4-06** Cache catalog (gồm cả endpoint trạng thái hàng, ≤ 10 giây) và các policy rate limiting.
 - [ ] **W4-07** Môi trường `LoadTest` với 1.000 tài khoản test tải; chạy script k6 L1 và L2 từ máy khác;
@@ -1180,6 +1187,7 @@ Các ADR cần viết (chậm nhất là khi xong task liên quan):
 | 2026-12-16 | Thiết kế bắt đầu thanh toán và cổng giả lập (W4-01): cổng được đưa dữ liệu payment khi bắt đầu và giữ trong bộ nhớ 24 giờ; mỗi lần bắt đầu tạo một payment mới; từ chối đơn quá hạn; mỗi payment chỉ có kết quả một lần; `simulate` trả `202`; độ trễ 0–300 giây; mỗi lần gửi được ký lại (§7.9, §9); nội dung trang thanh toán (§12.1); giao bằng hai PR trong một issue (#81) | Chủ dự án |
 | 2026-12-16 | Thiết kế webhook thanh toán (W4-02): payment nhận kết quả bằng một cập nhật có điều kiện, cũng là cách phát hiện webhook trùng; payment thứ hai thành công cho đơn đã thanh toán → `RefundRequired`; đơn quá hạn nhưng còn `PendingPayment` vẫn được nhận; payment đã có kết quả mà `ProviderTransactionId` khác → `400`; timestamp ở tương lai cũng bị giới hạn; khóa webhook bắt buộc ở mọi môi trường; thêm webhook thanh toán vào danh sách chạy lại khi deadlock (§7.9, §9, §11.3, §11.5) (#84) | Chủ dự án |
 | 2026-12-17 | Thiết kế hết hạn và hoàn tiền (W4-03): một lần chạy xử lý mọi đơn quá hạn, theo lô 100, mỗi đơn thử một lần; chu kỳ cấu hình được `Ordering:ExpiryIntervalSeconds`; job nền thứ hai hoàn tiền các payment `RefundRequired`, gọi cổng trước và ngoài mọi transaction, chỉ ở nơi có cổng giả lập (§7.8, §7.9, §8.3) (#86) | Chủ dự án |
+| 2026-12-17 | Thiết kế xuất kho (W4-04): danh sách đơn và trang đơn của nhân viên thuộc W4-04; endpoint mới `GET /admin/orders/{id}`; danh sách bắt buộc chọn trạng thái, đơn đang chờ nhân viên xếp cũ nhất trước; Composition được gọi Ordering; giờ của biến động xuất kho được lấy sau khi khóa stock item; giao thành hai PR trong một issue (§5.2, §5.3, §8.5, §9, §12.2, §13.3) (#88) | Chủ dự án |
 ---
 
 ## 20. Câu hỏi còn mở
