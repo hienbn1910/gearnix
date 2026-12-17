@@ -994,7 +994,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
 - Task xong khi pull request (`Closes #14`) được merge. Commit cuối của chính pull request đó đánh dấu ở đây và trong
   `Workflow.md`, nên dấu tick vào `main` cùng lúc với code.
 
-**Giai đoạn hiện tại:** Tuần 4 — đang làm (tiếp theo: W4-04)
+**Giai đoạn hiện tại:** Tuần 4 — đang làm (tiếp theo: W4-05)
 
 ### Tuần 1 — Nền tảng và Catalog
 
@@ -1050,7 +1050,7 @@ Mọi task đi theo quy trình đầy đủ ở `Rule.md` §1.
   kiểm tra quyền sở hữu) + trang thanh toán giả lập có polling trạng thái.
 - [x] ⭐ **W4-02** (#84) Webhook thanh toán: chữ ký kèm timestamp, loại trùng, kiểm tra số tiền, đánh dấu đã thanh toán; test C3.
 - [x] ⭐ **W4-03** (#86) Job nền hết hạn giữ hàng; thanh toán trễ → `RefundRequired` → `Refunded`; test C4.
-- [ ] **W4-04** (#88) Xuất kho và hoàn tất đơn (WarehouseStaff), kèm danh sách đơn và trang đơn cho nhân viên; test C5.
+- [x] **W4-04** (#88) Xuất kho và hoàn tất đơn (WarehouseStaff), kèm danh sách đơn và trang đơn cho nhân viên; test C5.
 - [ ] **W4-05** Tìm kiếm tiếng Việt: chuẩn hóa, trigram index, bộ lọc.
 - [ ] **W4-06** Cache catalog (gồm cả endpoint trạng thái hàng, ≤ 10 giây) và các policy rate limiting.
 - [ ] **W4-07** Môi trường `LoadTest` với 1.000 tài khoản test tải; chạy script k6 L1 và L2 từ máy khác;
